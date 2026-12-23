@@ -5,12 +5,16 @@ OUT = sys.argv[1]
 # attr_db.tsv: id, 名称
 write(f'{OUT}/attr_db.tsv', [[str(r['id']), clean(r['name'])] for r in T('tbattribute')])
 
-# talent_db.tsv: id, 名称, 品质, 分类, 境界, 占位未实装, 描述   排序：品质降序、id 升序
+# talent_db.tsv: id, 名称, 品质, 分类, 境界, 占位未实装, 描述, 全世界最多几名 NPC 生成（0 = 不限）, 随机池（0 = 不在随机池）
+#   max_npc_count 是随机生成时的全世界上限（游戏 NpcTalentGeneration.CanCommitOccurrences），不是同道叠加上限
+#   排序：品质降序、id 升序
+pool_of = {r['talent_id']: r['pool_group_id'] for r in T('tbnpctalentrandompool')}
 rows = []
 for r in T('tbnpctalent'):
     name, desc = clean(r['name']), clean(r['effect_desc'])
     preview = '1' if ('敬请期待' in name or '暂未实装' in desc) else '0'
-    rows.append([str(r['id']), name, str(r['quality']), str(r['category']), str(r['realm_id']), preview, desc])
+    rows.append([str(r['id']), name, str(r['quality']), str(r['category']), str(r['realm_id']), preview, desc,
+                 str(r.get('max_npc_count', 0)), str(pool_of.get(r['id'], 0))])
 rows.sort(key=lambda x: (-int(x[2]), int(x[0])))
 write(f'{OUT}/talent_db.tsv', rows)
 

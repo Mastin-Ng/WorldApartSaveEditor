@@ -48,6 +48,11 @@ def guess_addable(r, fmt, params):
     if t in (7, 17, 23): return 0            # 虚拟物品 / 本命法宝 / 机关道具
     if fmt == 5 and not params: return 0     # 不能使用的功法书
     if (str(t), str(fmt)) in VERIFIED: return 1   # 同类物品的存档格式已验证
+    # 游戏里背包物品只有 6 种存档格式（BagItem / NpcBagItem / ArtifactBagItem / 丹药 / GambleStoneBagItem / GongfaBagItem）。
+    # 玩家背包里的普通物品（格式 0）字段完全一样，和物品类型无关（结丹期版本 97 个存档 / 备份核对过）；
+    # 功法书（格式 5）只要能推出要学的功法就和已验证的同类书一样。
+    if fmt == 0: return 1
+    if fmt == 5 and params: return 1
     return 2                                 # 其余先标"未验证"
 
 rows, stats = [], {'kept': 0, 'new': 0}
@@ -59,6 +64,7 @@ for r in T('tbitem'):
     if fmt == 5 and not params and o and len(o) > 10: params = o[10]   # 新表推不出时沿用旧值
     if o and o[7] == '0' and fmt == 5 and params and not (len(o) > 10 and o[10]):
         o = None                             # 以前是不能用的"未知功法"，新版本变成了真功法：重新判断
+    if o and o[7] == '2': o = None             # 以前标"未验证"的按新规则重新判断
     if o: addable = o[7]; stats['kept'] += 1
     else: addable = str(guess_addable(r, fmt, params)); stats['new'] += 1
     rows.append([str(i), clean(r['itemName']), str(t), clean(ty.get('typeName', '')), bags.get(ty.get('bagType'), ''),

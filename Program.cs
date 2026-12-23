@@ -767,6 +767,10 @@ namespace WorldApartSaveEditor
         public int RealmId;
         public bool PreviewOnly;
         public string Desc;
+        public int WorldCap;   // 随机生成时全世界最多几名 NPC 有（tbnpctalent.max_npc_count，0 = 不限）；不是同道叠加上限
+        public int PoolId;     // 随机天赋池 1/2/3（tbnpctalentrandompool），0 = 不在随机池，只有固定槽位才有
+
+        public string PoolText { get { return PoolId > 0 ? PoolId + " 号池" : "固定天赋"; } }
 
         public string QualityText
         {
@@ -1031,7 +1035,9 @@ namespace WorldApartSaveEditor
                     Category = int.Parse(p[3]),
                     RealmId = int.Parse(p[4]),
                     PreviewOnly = p[5] == "1",
-                    Desc = p[6]
+                    Desc = p[6],
+                    WorldCap = p.Length > 7 ? int.Parse(p[7]) : 0,
+                    PoolId = p.Length > 8 ? int.Parse(p[8]) : 0
                 };
                 Talents[t.Id] = t;
                 TalentList.Add(t);
@@ -1107,11 +1113,16 @@ namespace WorldApartSaveEditor
     public class LayerInfo
     {
         public int Id; public string Name; public long NpcExp; public int Realm;
+        public long PlayerExp;   // 主角这一层要的修为（tbcultivatelayer.next_level_exp）
         public int VersionRequired;   // 游戏开放到这一层需要的境界版本（tbcultivatelayer.version_required）
         public bool IsOpen { get { return MiscDatabase.RealmVersion <= 0 || VersionRequired <= MiscDatabase.RealmVersion; } }
         public override string ToString() { return IsOpen ? Name : Name + "（本版本未开放）"; }
     }
     public class RealmInfo { public int Id; public string Name; public int AllyCapacity; }
+    public class AvatarInfo { public int Id; public string Name; public int Category; public string Unlock; }   // 头像（tbavatarresource）
+    public class BondVideoInfo { public int NpcId; public int VideoId; public string Title; public string Extra; public int InitSpaceId; }   // 专属结缘动画
+    public class SupportSkillInfo { public int Id; public string Name; public int Tier; public int Element; public int NpcId; public string Desc; }
+    public class ResonanceInfo { public int Id; public string Name; public int NpcId; public int UnlockLayer; public string Desc; }
     public class PillLevelInfo { public int Level; public long Exp; public string Title; public int RequiredLayer; public override string ToString() { return string.Format("{0} 级 · {1}", Level, Title); } }
     public class FurnaceInfo { public int Id; public string Name; public int ItemId; public override string ToString() { return Id + " · " + Name; } }
     public class ProtoTier { public int Tier; public long ScoreMin; public List<KeyValuePair<int, double>> Attrs = new List<KeyValuePair<int, double>>(); }
@@ -1119,9 +1130,50 @@ namespace WorldApartSaveEditor
     public class SkillInfo { public int Id; public string Name; public int AbilityKind; public int Tier; public int BookItemId; }
     public class ForgeLevelInfo { public int Level; public string Title; public long Exp; public int PointReward; public List<int> Unlocks = new List<int>(); public override string ToString() { return string.Format("{0} 级 · {1}", Level, Title); } }
     // 本命法宝（tbsignatureartifact）：两项温养成长（属性、上限、计数用的统计项）
-    public class SigArtifactInfo { public int Id; public string Name; public int G1Attr; public long G1Cap; public int G1Metric; public int G2Attr; public long G2Cap; public int G2Metric; public string NurtureName; public string G1Desc; public string G2Desc; }
+    public class SigArtifactInfo
+    {
+        public int Id; public string Name; public int G1Attr; public long G1Cap; public int G1Metric; public int G2Attr; public long G2Cap; public int G2Metric; public string NurtureName; public string G1Desc; public string G2Desc;
+        // 每项分两段：结丹段 Stage1Count 次加到 Stage1Bonus；元婴期起累计到 TotalCount 次补到上限（TotalCount 是累计总数）
+        public long G1Stage1Count, G1TotalCount, G1Stage1Bonus, G2Stage1Count, G2TotalCount, G2Stage1Bonus;
+    }
+
+    // 本命法宝温养加成：照搬游戏 SignatureArtifactNurture.Calculate / SignatureArtifactNurtureAwards.Through（反汇编核对，
+    // 和游戏界面 8 个数值逐个对上）。每段的次数平分成三档，越往后每次加得越多，余数在最后几次补齐。
+    //   结丹期以下：没有加成；结丹期：只算结丹段，上限 = 结丹段加成；元婴期起：再算第二段（累计次数超过结丹段的部分），上限 = 总上限
+    public static class SigNurture
+    {
+        public const int CoreRealm = 3, NascentRealm = 4;
+
+        // 一段：actions 次分完 budget 点，已经做了 n 次时加了多少
+        public static long Through(long actions, long budget, long n)
+        {
+            if (actions <= 0 || budget < actions || n <= 0) return 0;
+            if (n >= actions) return budget;
+            long s1 = (actions + 2) / 3, s2 = (actions + 1) / 3, s3 = actions - s1 - s2;   // 三档的次数
+            long w = s1 + 2 * s2 + 3 * s3, extra = budget - actions;
+            long w1 = extra / w + 1, w2 = 2 * extra / w + 1, w3 = 3 * extra / w + 1;     // 三档每次加多少
+            long rest = budget - w3 * s3 - w2 * s2 - w1 * s1;                          // 余数，最后几次补
+            long n1 = Math.Min(n, s1), n2 = Math.Min(Math.Max(n - s1, 0), s2), n3 = Math.Max(n - s1 - s2, 0);
+            return w1 * n1 + w2 * n2 + w3 * n3 + Math.Max(n - actions + rest, 0);
+        }
+
+        // 一项温养在某个境界、累计 count 次时加了多少，shownCap = 游戏界面上的「/ 上限」
+        public static long Bonus(long stage1Count, long totalCount, long stage1Budget, long cap, long count, int realm, out long shownCap)
+        {
+            bool nascent = realm >= NascentRealm;
+            shownCap = nascent ? cap : stage1Budget;
+            if (realm < CoreRealm || count <= 0 || totalCount <= stage1Count || cap <= stage1Budget) return 0;
+            long v = Through(stage1Count, stage1Budget, count);
+            if (nascent && count > stage1Count) v += Through(totalCount - stage1Count, cap - stage1Budget, count - stage1Count);
+            return Math.Min(v, int.MaxValue);
+        }
+    }
     // 本命法宝祭炼条目（tbsignatureartifactrefine）
     public class SigRefineInfo { public int Id; public int ArtifactId; public string Name; public string Effect; public string Condition; public int RequiredRealm; }
+    // 灵宠（tbpetbase）：灵宠本身是一个 NPC，用信物结契；等阶 0 灵窍 → 3 化形
+    public class PetInfo { public int NpcId; public string Name; public int Quality; public int Species; public int Element; public int InitialRank; public int ContractItemId; public long ContractItemCount; public int InitialActiveSkill; public string Location; public int NeedPlayerRealm; }
+    // 灵宠等阶（tbpetstage）：突破到这一阶要的培养材料、突破材料，这一阶的主动灵技和二选一的被动灵技
+    public class PetStageInfo { public int NpcId; public int Rank; public int Material; public long MaterialCount; public int BreakMaterial; public long BreakCount; public int ActiveSkill; public int PassiveA; public int PassiveB; }
     public class ForgeTalentInfo { public int Id; public string Name; public string Desc; public int ReqLevel; public int Cost; public override string ToString() { return string.Format("{0}（{1}级，{2}点）— {3}", Name, ReqLevel, Cost, Desc); } }
 
     public static class MiscDatabase
@@ -1139,8 +1191,34 @@ namespace WorldApartSaveEditor
         public static List<ForgeTalentInfo> ForgeTalents = new List<ForgeTalentInfo>();
         public static Dictionary<int, string> ArtifactTiers = new Dictionary<int, string>();   // 炼器品阶名（tbalchemyscoretier）
         public static Dictionary<int, SigArtifactInfo> SigArtifacts = new Dictionary<int, SigArtifactInfo>();
+        public static HashSet<int> SigAdventureQuests = new HashSet<int>();   // 问道天衡「完成不同的奇遇」算的任务
         public static Dictionary<int, SigRefineInfo> SigRefines = new Dictionary<int, SigRefineInfo>();
         public static int RealmVersion;   // 当前游戏版本开放到的境界版本（tbconstants.version.CURRENT_GAME_REALM_VERSION）
+        public static List<PetInfo> Pets = new List<PetInfo>();
+        public static List<SupportSkillInfo> SupportSkills = new List<SupportSkillInfo>();   // 辅助功法（同道共鸣技能）
+        public static List<AvatarInfo> Avatars = new List<AvatarInfo>();
+        public static List<BondVideoInfo> BondVideos = new List<BondVideoInfo>();   // 有专属结缘动画的女角色（tbnpcrelationinteractionrule）
+        public static BondVideoInfo BondVideoOf(int npcId) { return BondVideos.FirstOrDefault(x => x.NpcId == npcId); }
+        public static Dictionary<int, string> SpacePaths = new Dictionary<int, string>();   // 场景 id → 「河望镇 › 客栈大堂」（tbspace 沿 fatherSpace 拼）
+        public static string SpacePath(long id) { string v; return SpacePaths.TryGetValue((int)id, out v) ? v : null; }
+        public static List<ResonanceInfo> Resonances = new List<ResonanceInfo>();            // 共鸣加成（筑基 / 结丹）
+        public static Dictionary<int, int> SoulCapNodes = new Dictionary<int, int>();        // 道途节点 → 魂幡容量（基础或追加）
+        public static Dictionary<int, List<PetStageInfo>> PetStages = new Dictionary<int, List<PetStageInfo>>();
+        public static Dictionary<int, KeyValuePair<string, string>> PetSkills = new Dictionary<int, KeyValuePair<string, string>>();   // 灵技 id → (名字, 说明)
+        public static Dictionary<int, string> PetRankNames = new Dictionary<int, string>();
+        public static Dictionary<int, string> PetQualityNames = new Dictionary<int, string>();
+        public static Dictionary<int, string> PetSpeciesNames = new Dictionary<int, string>();
+        public static string PetRankName(int r) { string n; return PetRankNames.TryGetValue(r, out n) ? n : ("第" + r + "阶"); }
+        public static string PetSkillName(int id) { KeyValuePair<string, string> v; return PetSkills.TryGetValue(id, out v) ? v.Key : (id == 0 ? "" : id.ToString()); }
+        // 游戏表里的数值是 [3.63636363636%] 这种：去掉方括号，长小数四舍五入到两位
+        private static readonly System.Text.RegularExpressions.Regex LongDecimal = new System.Text.RegularExpressions.Regex(@"\d+\.\d{3,}");
+        public static string PetSkillDesc(int id)
+        {
+            KeyValuePair<string, string> v;
+            if (!PetSkills.TryGetValue(id, out v)) return "";
+            string s = v.Value.Replace("[", "").Replace("]", "").Replace("\\n", " ");
+            return LongDecimal.Replace(s, m => Math.Round(double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture), 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         public static void Load(string[] lines)
         {
@@ -1153,9 +1231,40 @@ namespace WorldApartSaveEditor
                 if (!int.TryParse(p[1], out id)) continue;
                 switch (p[0])
                 {
-                    case "layer": Layers.Add(new LayerInfo { Id = id, Name = p[2], NpcExp = p.Length > 3 ? long.Parse(p[3]) : 0, Realm = p.Length > 4 ? int.Parse(p[4]) : 0, VersionRequired = p.Length > 5 ? int.Parse(p[5]) : 0 }); break;
+                    case "layer": Layers.Add(new LayerInfo { Id = id, Name = p[2], NpcExp = p.Length > 3 ? long.Parse(p[3]) : 0, Realm = p.Length > 4 ? int.Parse(p[4]) : 0, VersionRequired = p.Length > 5 ? int.Parse(p[5]) : 0, PlayerExp = p.Length > 6 ? long.Parse(p[6]) : 0 }); break;
+                    case "bondvid": BondVideos.Add(new BondVideoInfo { NpcId = id, VideoId = int.Parse(p[2]), Title = p.Length > 3 ? p[3] : "", Extra = p.Length > 4 ? p[4] : "", InitSpaceId = p.Length > 5 ? int.Parse(p[5]) : 0 }); break;
+                    case "spacepath": SpacePaths[id] = p[2]; break;
+                    case "avatar": Avatars.Add(new AvatarInfo { Id = id, Name = p[2], Category = p.Length > 3 ? int.Parse(p[3]) : 0, Unlock = p.Length > 4 ? p[4] : "" }); break;
+                    case "support": if (p.Length > 6) SupportSkills.Add(new SupportSkillInfo { Id = id, Name = p[2], Tier = int.Parse(p[3]), Element = int.Parse(p[4]), NpcId = int.Parse(p[5]), Desc = p[6].Replace("\\n", " ") }); break;
+                    case "resonance": if (p.Length > 5) Resonances.Add(new ResonanceInfo { Id = id, Name = p[2], NpcId = int.Parse(p[3]), UnlockLayer = int.Parse(p[4]), Desc = p[5] }); break;
+                    case "soulcap": SoulCapNodes[id] = int.Parse(p[2]); break;
                     case "realmver": RealmVersion = id; break;
                     case "atier": ArtifactTiers[id] = p[2]; break;
+                    case "pet":
+                        if (p.Length < 12) break;
+                        Pets.Add(new PetInfo
+                        {
+                            NpcId = id, Name = p[2], Quality = int.Parse(p[3]), Species = int.Parse(p[4]), Element = int.Parse(p[5]), InitialRank = int.Parse(p[6]),
+                            ContractItemId = int.Parse(p[7]), ContractItemCount = long.Parse(p[8]), InitialActiveSkill = int.Parse(p[9]), Location = p[10], NeedPlayerRealm = int.Parse(p[11])
+                        });
+                        break;
+                    case "petstage":
+                        {
+                            if (p.Length < 10) break;
+                            var st = new PetStageInfo
+                            {
+                                NpcId = id, Rank = int.Parse(p[2]), Material = int.Parse(p[3]), MaterialCount = long.Parse(p[4]), BreakMaterial = int.Parse(p[5]), BreakCount = long.Parse(p[6]),
+                                ActiveSkill = int.Parse(p[7]), PassiveA = int.Parse(p[8]), PassiveB = int.Parse(p[9])
+                            };
+                            List<PetStageInfo> lst;
+                            if (!PetStages.TryGetValue(id, out lst)) PetStages[id] = lst = new List<PetStageInfo>();
+                            lst.Add(st);
+                        }
+                        break;
+                    case "petskill": PetSkills[id] = new KeyValuePair<string, string>(p[2], p.Length > 3 ? p[3] : ""); break;
+                    case "petrank": PetRankNames[id] = p[2]; break;
+                    case "petquality": PetQualityNames[id] = p[2]; break;
+                    case "petspecies": PetSpeciesNames[id] = p[2]; break;
                     case "sigart":
                         SigArtifacts[id] = new SigArtifactInfo
                         {
@@ -1163,7 +1272,14 @@ namespace WorldApartSaveEditor
                             G2Attr = int.Parse(p[6]), G2Cap = long.Parse(p[7]), G2Metric = int.Parse(p[8]),
                             NurtureName = p.Length > 9 ? p[9] : "", G1Desc = p.Length > 10 ? p[10] : "", G2Desc = p.Length > 11 ? p[11] : ""
                         };
+                        if (p.Length > 17)
+                        {
+                            var sa = SigArtifacts[id];
+                            sa.G1Stage1Count = long.Parse(p[12]); sa.G1TotalCount = long.Parse(p[13]); sa.G1Stage1Bonus = long.Parse(p[14]);
+                            sa.G2Stage1Count = long.Parse(p[15]); sa.G2TotalCount = long.Parse(p[16]); sa.G2Stage1Bonus = long.Parse(p[17]);
+                        }
                         break;
+                    case "sigadv": SigAdventureQuests.Add(id); break;
                     case "sigrefine":
                         SigRefines[id] = new SigRefineInfo { Id = id, ArtifactId = int.Parse(p[2]), Name = p[3], Effect = p[4], Condition = p[5], RequiredRealm = p.Length > 6 ? int.Parse(p[6]) : 0 };
                         break;
@@ -1398,7 +1514,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.2";
+            Text = "不问凡尘 · 存档修改器 v1.3";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1441,7 +1557,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.2", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.3", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1510,6 +1626,9 @@ namespace WorldApartSaveEditor
             var tabLearn = new TabPage("功法心法");
             var tabBag = new TabPage("背包物品");
             var tabArt = new TabPage("法宝词条");
+            var tabSig = new TabPage("本命法宝");
+            var tabPet = new TabPage("灵宠图鉴");
+            var tabTalentDex = new TabPage("天赋图鉴");
             var tabAlchemy = new TabPage("炼丹 / 炼器");
             var tabRep = new TabPage("声望 / 货币 / 迷雾 / 难度");
             var tabCompare = new TabPage("存档对比");
@@ -1522,13 +1641,16 @@ namespace WorldApartSaveEditor
             BuildLearnTab(tabLearn);
             BuildBagTab(tabBag);
             BuildArtifactTab(tabArt);
+            BuildSigTab(tabSig);
+            BuildPetTab(tabPet);
+            BuildTalentDexTab(tabTalentDex);
             BuildRepTab(tabRep);          // 要在炼丹页之前（炼丹/炼器分组从这里移过去）
             BuildAlchemyTab(tabAlchemy);
             BuildHelpTab(tabHelp);
             BuildCompareTab(tabCompare);
             BuildDonateTab(tabDonate);
 
-            foreach (var tp in new[] { tabHelp, tabNpc, tabComp, tabDao, tabAttr, tabLearn, tabBag, tabArt, tabAlchemy, tabRep, tabCompare, tabDonate })
+            foreach (var tp in new[] { tabHelp, tabNpc, tabTalentDex, tabComp, tabDao, tabAttr, tabLearn, tabBag, tabArt, tabSig, tabPet, tabAlchemy, tabRep, tabCompare, tabDonate })
             {
                 tp.BackColor = ThemePage;
                 tp.Padding = new Padding(6);
@@ -1540,9 +1662,9 @@ namespace WorldApartSaveEditor
             var groups = new List<KeyValuePair<string, KeyValuePair<string, TabPage>[]>>
             {
                 new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("开始", new[] { P("◆  使用教程", tabHelp), P("⇄  存档对比", tabCompare) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("人物", new[] { P("★  NPC 天赋", tabNpc), P("♥  同道 / 道侣 / 洞府", tabComp) }),
+                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("人物", new[] { P("★  NPC 天赋", tabNpc), P("✧  天赋图鉴", tabTalentDex), P("♥  同道 / 道侣 / 洞府", tabComp) }),
                 new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("修炼", new[] { P("☯  道途 / 灵根 / 善恶", tabDao), P("▲  属性 / 精力", tabAttr), P("✎  功法心法", tabLearn) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("物品", new[] { P("▣  背包物品", tabBag), P("⚔  法宝词条", tabArt) }),
+                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("物品", new[] { P("▣  背包物品", tabBag), P("⚔  法宝词条", tabArt), P("✦  本命法宝", tabSig), P("❖  灵宠图鉴", tabPet) }),
                 new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("炼丹与经营", new[] { P("⚗  炼丹 / 炼器", tabAlchemy), P("⌂  声望 / 货币 / 难度", tabRep) }),
                 new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("其他", new[] { P("♡  支持作者", tabDonate) }),
             };
@@ -1551,12 +1673,12 @@ namespace WorldApartSaveEditor
             foreach (var g in groups)
             {
                 navControls.Add(new Label { Text = g.Key, Location = new Point(18, y), AutoSize = true, ForeColor = Color.FromArgb(130, 148, 170), Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold) });
-                y += 22;
+                y += 20;
                 foreach (var item in g.Value)
                 {
                     var b = new Button
                     {
-                        Text = item.Key, Location = new Point(8, y), Size = new Size(180, 36), TextAlign = ContentAlignment.MiddleLeft,
+                        Text = item.Key, Location = new Point(8, y), Size = new Size(172, 33), TextAlign = ContentAlignment.MiddleLeft,
                         FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(214, 221, 230), BackColor = ThemeSide,
                         Font = new Font("Microsoft YaHei UI", 10f), Padding = new Padding(8, 0, 0, 0), Cursor = Cursors.Hand, Tag = "nav"
                     };
@@ -1566,9 +1688,9 @@ namespace WorldApartSaveEditor
                     b.Click += (s, e) => tabs.SelectedTab = page;
                     navItems.Add(new KeyValuePair<Button, TabPage>(b, page));
                     navControls.Add(b);
-                    y += 40;
+                    y += 35;
                 }
-                y += 10;
+                y += 6;
             }
             nav.Controls.AddRange(navControls.ToArray());
             tabs.SelectedIndexChanged += (s, e) => UpdateNavHighlight();
@@ -1631,6 +1753,86 @@ namespace WorldApartSaveEditor
             return sb.ToString().Trim();
         }
 
+        // 按钮统一样式：都有边框；悬停变色 + 边框变深，按下再深一点；禁用时变灰（不是一块发灰的绿色）
+        private static readonly Color ThemeAccent = Color.FromArgb(52, 110, 180);
+        private static readonly Color BtnHoverBack = Color.FromArgb(230, 239, 250);
+        private static readonly Color BtnDownBack = Color.FromArgb(208, 225, 246);
+        private static readonly Color BtnDisabledBack = Color.FromArgb(234, 236, 240);
+        private static readonly Color BtnDisabledInk = Color.FromArgb(150, 158, 168);
+        private static readonly Color BtnDisabledBorder = Color.FromArgb(206, 211, 218);
+        private readonly Dictionary<Button, Color?> buttonFill = new Dictionary<Button, Color?>();
+
+        private void StyleButton(Button b, Color? fill)
+        {
+            bool first = !buttonFill.ContainsKey(b);
+            buttonFill[b] = fill;
+            b.FlatStyle = FlatStyle.Flat;
+            b.UseVisualStyleBackColor = false;
+            b.Cursor = Cursors.Hand;
+            b.FlatAppearance.BorderSize = 1;
+            if (first)
+            {
+                b.MouseEnter += (s, e) => { if (b.Enabled) b.FlatAppearance.BorderColor = ButtonHoverBorder(b); };
+                b.MouseLeave += (s, e) => PaintButtonState(b);
+                b.EnabledChanged += (s, e) => PaintButtonState(b);
+            }
+            PaintButtonState(b);
+        }
+
+        private Color ButtonHoverBorder(Button b)
+        {
+            Color? fill; buttonFill.TryGetValue(b, out fill);
+            return fill.HasValue ? ControlPaint.Dark(fill.Value, 0.25f) : ThemeAccent;
+        }
+
+        private void PaintButtonState(Button b)
+        {
+            Color? fill; buttonFill.TryGetValue(b, out fill);
+            if (!b.Enabled)
+            {
+                b.BackColor = BtnDisabledBack; b.ForeColor = BtnDisabledInk;
+                b.FlatAppearance.BorderColor = BtnDisabledBorder;
+                b.FlatAppearance.MouseOverBackColor = BtnDisabledBack; b.FlatAppearance.MouseDownBackColor = BtnDisabledBack;
+                b.Cursor = Cursors.Default;
+                return;
+            }
+            b.Cursor = Cursors.Hand;
+            if (fill.HasValue)
+            {
+                Color f = fill.Value;
+                b.BackColor = f; b.ForeColor = Color.White;
+                b.FlatAppearance.BorderColor = ControlPaint.Dark(f, 0.08f);
+                b.FlatAppearance.MouseOverBackColor = ControlPaint.Light(f, 0.25f);
+                b.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(f, 0.05f);
+            }
+            else
+            {
+                b.BackColor = Color.White; b.ForeColor = ThemeInk;
+                b.FlatAppearance.BorderColor = ThemeBorder;
+                b.FlatAppearance.MouseOverBackColor = BtnHoverBack;
+                b.FlatAppearance.MouseDownBackColor = BtnDownBack;
+            }
+        }
+
+        private bool IsInsidePage(Control c)
+        {
+            for (var p = c.Parent; p != null; p = p.Parent) if (p is TabPage) return true;
+            return false;
+        }
+
+        // 自动大小的说明文字：最宽只到父容器右边（留 8px），超出就换行；父容器变宽变窄时跟着调整
+        private void WrapLabelToParent(Label lb)
+        {
+            Control parent = lb.Parent;
+            Action fit = () =>
+            {
+                int w = parent.ClientSize.Width - lb.Left - 8;
+                if (w > 40) lb.MaximumSize = new Size(w, 0);
+            };
+            fit();
+            parent.Resize += (s, e) => fit();
+        }
+
         private void ApplyTheme(Control root)
         {
             foreach (Control c in root.Controls)
@@ -1639,24 +1841,17 @@ namespace WorldApartSaveEditor
                 if (b != null && !"nav".Equals(b.Tag))
                 {
                     b.Text = StripColorEmoji(b.Text);
-                    b.FlatStyle = FlatStyle.Flat;
-                    b.Cursor = Cursors.Hand;
-                    bool colored = b.BackColor != SystemColors.Control && b.BackColor != Color.Empty && b.BackColor.ToArgb() != SystemColors.Control.ToArgb();
-                    if (colored)
-                    {
-                        if (b.BackColor.G > b.BackColor.R && b.BackColor.G > b.BackColor.B) b.BackColor = ThemeGreen;
-                        b.FlatAppearance.BorderSize = 0;
-                        b.FlatAppearance.MouseOverBackColor = ControlPaint.Light(b.BackColor, 0.15f);
-                    }
-                    else
-                    {
-                        b.BackColor = Color.White;
-                        b.ForeColor = ThemeInk;
-                        b.FlatAppearance.BorderColor = ThemeBorder;
-                        b.FlatAppearance.BorderSize = 1;
-                        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(236, 241, 247);
-                    }
+                    // 没单独设颜色的按钮会继承父容器的底色（白 / 浅灰），这种算普通按钮；自己设了颜色的才算彩色按钮
+                    Color parentBack = b.Parent != null ? b.Parent.BackColor : SystemColors.Control;
+                    bool colored = b.BackColor.ToArgb() != parentBack.ToArgb() && b.BackColor.ToArgb() != SystemColors.Control.ToArgb()
+                                   && b.BackColor.ToArgb() != Color.White.ToArgb();
+                    Color? fill = null;
+                    if (colored) fill = (b.BackColor.G > b.BackColor.R && b.BackColor.G > b.BackColor.B) ? ThemeGreen : b.BackColor;
+                    StyleButton(b, fill);
                 }
+                var lb = c as Label;
+                if (lb != null && lb.AutoSize && lb.Parent != null && !(lb.Parent is ScrollableControl && ((ScrollableControl)lb.Parent).AutoScroll) && IsInsidePage(lb))
+                    WrapLabelToParent(lb);
                 var cb = c as CheckBox;
                 if (cb != null) cb.Text = StripColorEmoji(cb.Text);
                 var gb = c as GroupBox;
@@ -1719,12 +1914,15 @@ namespace WorldApartSaveEditor
 
             H2("三、各功能页说明");
             Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
-            Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。");
+            Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
+            Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对她用【结缘】（在这里直接结缘不会播放动画）。");
             Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。");
-            Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力。");
-            Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）。");
+            Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为（突破仍在游戏里做）、魂幡灵魂数。");
+            Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）；下方可以学会辅助功法（同道的共鸣技能），并改共鸣境界（筑基 / 结丹共鸣加成）。");
             Item("背包物品", "添加物品、修改数量、删除物品。功法秘籍、丹药、未炼制法宝、璞石也能添加；任务物品会先确认。");
             Item("法宝词条", "修改法宝主属性和词条、改品阶、加词条槽、清除洗练待确认的词条。");
+            Item("本命法宝", "查看本命法宝和祭炼进度，直接改四件本命法宝的温养次数（决定加多少生命和攻击）。");
+            Item("灵宠图鉴", "全部灵宠在哪里、结契要什么信物、每阶的材料和可选灵技；一键把结契或培养要用的物品补进背包；已结契的灵宠可以直接改等阶。");
             Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置；炼器等级与炼器天赋。");
             Item("声望 / 货币 / 难度", "灵石、宗门贡献、城镇贡献、15 个城镇和 10 个宗门的声望，地图迷雾全开，修改游戏难度（简单 / 困难 / 极难 / 地狱 / 灭世；灭世死亡会删档，会二次确认）。");
 
@@ -1743,7 +1941,7 @@ namespace WorldApartSaveEditor
         private void BuildNpcTab(TabPage tab)
         {
             var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = 500; } catch { } };
+            Shown += (s, e) => { try { split.SplitterDistance = Math.Max(400, split.Width - split.SplitterWidth - 735); } catch { } };   // 右侧内容 702 宽 + 竖滚动条
 
             // 左侧：NPC 搜索与列表
             var pnlLeft = split.Panel1;
@@ -1859,8 +2057,8 @@ namespace WorldApartSaveEditor
                 var grpSlot = new GroupBox
                 {
                     Text = string.Format("天赋槽 {0}", i + 1),
-                    Location = new Point(12, startY + i * 94),
-                    Size = new Size(690, 86)
+                    Location = new Point(12, startY + i * 102),
+                    Size = new Size(690, 94)
                 };
 
                 chkSlotEnabled[i] = new CheckBox
@@ -1900,7 +2098,7 @@ namespace WorldApartSaveEditor
                 {
                     Text = "当前未选择天赋",
                     Location = new Point(14, 52),
-                    Size = new Size(660, 26),
+                    Size = new Size(660, 36),
                     ForeColor = Color.FromArgb(70, 70, 70)
                 };
 
@@ -1909,7 +2107,7 @@ namespace WorldApartSaveEditor
             }
 
             // 底部操作按钮：点击后写入选中的存档
-            int btnY = startY + MaxTalentSlots * 94 + 6;
+            int btnY = startY + MaxTalentSlots * 102 + 6;
             btnUnlockAllSlots = new Button
             {
                 Text = "🔓 一键全解锁并直接写入存档",
@@ -1967,6 +2165,22 @@ namespace WorldApartSaveEditor
                 txtNpcSheetRef, grpFilter,
                 btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm, grpAlive
             });
+
+            // 三个写入按钮固定在右下角，不用往下滚才找得到；其余内容在上面滚动
+            var pnlNpcScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = pnlRight.Padding };
+            var pnlNpcActions = new Panel { Dock = DockStyle.Bottom, Height = 56 };
+            pnlNpcActions.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = ThemeBorder });
+            var npcKids = pnlRight.Controls.Cast<Control>().ToList();
+            pnlRight.Controls.Clear();
+            pnlRight.AutoScroll = false;
+            pnlRight.Padding = new Padding(0);
+            foreach (var k in npcKids)
+            {
+                if (k == btnUnlockAllSlots || k == btnRestoreDefaultSlots || k == btnApplyNpc) { k.Top = 10; pnlNpcActions.Controls.Add(k); }
+                else { if (k.Top > btnY) k.Top -= 46; pnlNpcScroll.Controls.Add(k); }
+            }
+            pnlRight.Controls.Add(pnlNpcScroll);
+            pnlRight.Controls.Add(pnlNpcActions);
 
             RebuildTalentDropdowns();
             tab.Controls.Add(split);
@@ -2124,6 +2338,9 @@ namespace WorldApartSaveEditor
 
             grpMisc.Controls.AddRange(new Control[] { lblAl, numAlignment, btnAl, lblAlignmentInfo, lblCh, numCharm, btnCh, lblCharmInfo,
                 lblDq, numDemonQi, btnDq, chkDemonQiForce, lblDemonQiInfo });
+            lblAlignmentInfo.Height = 54;
+            foreach (Control c in grpMisc.Controls) if (c.Top >= 100) c.Top += 18;
+            grpMisc.Height += 18;
 
             // ---- 五项探索属性 ----
             var grpExplore = new GroupBox
@@ -2429,6 +2646,8 @@ namespace WorldApartSaveEditor
             RefreshAlignmentCharmUI();
             RefreshExploreUI();
             RefreshArtifactList();
+            RefreshPetTab();
+            if (mainTabs != null && mainTabs.SelectedTab == talentDexPage) RefreshTalentDex();
             RefreshAttrTab();
             RefreshRepTab();
             RefreshLearnTab();
@@ -3674,7 +3893,7 @@ namespace WorldApartSaveEditor
                 cmbPillGrade.Visible = lblPillGrade.Visible = it != null && it.Format == 3;
             };
 
-            var pnlRightBottom = new Panel { Dock = DockStyle.Bottom, Height = 158 };
+            var pnlRightBottom = new Panel { Dock = DockStyle.Bottom, Height = 172 };
             lblItemDesc = new Label
             {
                 Location = new Point(2, 6),
@@ -3718,8 +3937,8 @@ namespace WorldApartSaveEditor
             lblPillGrade = new Label { Text = "丹药品级：", AutoSize = true, Location = new Point(2, 106), Visible = false };
             cmbPillGrade = new ComboBox { Location = new Point(80, 102), Width = 80, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
             // 游戏现在的丹药品级叫法：存档 grade 1/2/3 = 玄阶 / 地阶 / 天阶（以前叫凡品 / 仙品 / 神品）。
-            // 更高的"神阶"存档值没验证过，不提供添加
-            cmbPillGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶" });
+            // 神阶 = 4（游戏代码 PillGrade：Failed 0 / Xuan 1 / Di 2 / Tian 3 / God 4）；游戏里要林砚泉的天赋「凝结神丹」才能炼出来
+            cmbPillGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶", "神阶" });
             cmbPillGrade.SelectedIndex = 0;
             lblNote.Text = "说明：已炼制的法宝（带词条）、本命法宝、虚拟物品、机关道具，以及没有学习效果的功法/没有丹方的丹药不能添加。";
             pnlRightBottom.Controls.AddRange(new Control[] { lblItemDesc, lblAddCnt, numAddCount, btnAdd, btnStone1, btnStone2, lblPillGrade, cmbPillGrade, lblNote });
@@ -3928,9 +4147,11 @@ namespace WorldApartSaveEditor
                 case 3: // 丹药："配方ID|scope|g1效果|g1时长|g2效果|g2时长|g3效果|g3时长"
                     {
                         var f = p.Split('|');
-                        int g = Math.Max(1, Math.Min(3, pillGrade));
-                        string effects = f.Length > 2 * g ? f[2 * g] : "";
-                        long duration = f.Length > 2 * g + 1 ? long.Parse(f[2 * g + 1]) : 0;
+                        int g = Math.Max(1, Math.Min(4, pillGrade));
+                        // 神阶没有单独的效果配置：存天阶那组效果，×1.25 由游戏使用时按品级自己加（PillGradeEffectResolver.ApplyGradeBonus），这里不重复乘
+                        int src = Math.Min(3, g);
+                        string effects = f.Length > 2 * src ? f[2 * src] : "";
+                        long duration = f.Length > 2 * src + 1 ? long.Parse(f[2 * src + 1]) : 0;
                         var effList = new List<MsgPackNode>();
                         foreach (var e in effects.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                         {
@@ -4073,6 +4294,652 @@ namespace WorldApartSaveEditor
         }
 
         // =========================================================================
+        // 8.4 天赋图鉴：全部 NPC 天赋（tbnpctalent）、在哪个随机池、存档里谁带着
+        //   「世界上限」= tbnpctalent.max_npc_count：随机生成时全世界最多几名 NPC 会抽到
+        //   （游戏 NpcTalentGeneration.CanCommitOccurrences 拿它和已生成的人数比），不是同道叠加上限。
+        //   同名天赋几名同道同时带着是否叠加，没有从游戏里确认，以游戏同道页「已获得天赋效果」为准。
+        // =========================================================================
+        private TabPage talentDexPage;
+        private ListView lvTalentDex, lvTalentHolders;
+        private TextBox txtTalentSearch, txtTalentInfo;
+        private ComboBox cmbTalentPool, cmbTalentQuality, cmbTalentCat;
+        private CheckBox chkTalentAllyOnly, chkTalentHidePreview;
+        private Label lblTalentAllySummary, lblTalentTitle, lblTalentCount;
+        private int selectedDexTalent;
+        private readonly Dictionary<int, List<TalentHolder>> talentHolders = new Dictionary<int, List<TalentHolder>>();
+
+        private class TalentHolder { public int NpcId; public int SlotId; public bool Unlocked; public bool Ally; public bool Spouse; public bool Dead; public bool Fixed; }
+
+        private static Color TalentQualityColor(int q)
+        {
+            switch (q)
+            {
+                case 5: return Color.FromArgb(190, 40, 40);
+                case 4: return Color.FromArgb(170, 115, 0);
+                case 3: return Color.FromArgb(125, 60, 170);
+                case 2: return Color.FromArgb(35, 90, 170);
+                default: return Color.FromArgb(40, 125, 60);
+            }
+        }
+
+        private void BuildTalentDexTab(TabPage tab)
+        {
+            talentDexPage = tab;
+            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
+            Action fit = () => { try { if (split.Width > 900) split.SplitterDistance = split.Width - 440; } catch { } };
+            Shown += (s, e) => fit();
+            tab.Enter += (s, e) => { fit(); RefreshTalentDex(); };
+
+            // ---- 左：筛选 + 列表 ----
+            var pnlLeft = split.Panel1;
+            pnlLeft.Padding = new Padding(8);
+            var pnlFilter = new Panel { Dock = DockStyle.Top, Height = 66 };
+            pnlFilter.Controls.Add(new Label { Text = "搜索：", Location = new Point(0, 7), AutoSize = true });
+            txtTalentSearch = new TextBox { Location = new Point(44, 3), Width = 170 };
+            cmbTalentPool = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(224, 3), Width = 110 };
+            cmbTalentPool.Items.AddRange(new object[] { "全部来源", "1 号池", "2 号池", "3 号池", "固定天赋" });
+            cmbTalentQuality = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(342, 3), Width = 110 };
+            cmbTalentQuality.Items.AddRange(new object[] { "全部品质", "仙品·红", "极品·金", "上品·紫", "良品·蓝", "凡品·绿" });
+            cmbTalentCat = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(460, 3), Width = 110 };
+            cmbTalentCat.Items.AddRange(new object[] { "全部类别", "战斗", "修炼", "游历/采集", "丹器/经商", "社交/同道", "性格/固有" });
+            foreach (var c in new[] { cmbTalentPool, cmbTalentQuality, cmbTalentCat }) c.SelectedIndex = 0;
+            chkTalentAllyOnly = new CheckBox { Text = "只看同道身上有的", Location = new Point(0, 38), AutoSize = true };
+            chkTalentHidePreview = new CheckBox { Text = "隐藏未实装的", Location = new Point(150, 38), AutoSize = true, Checked = true };
+            lblTalentCount = new Label { Location = new Point(270, 40), AutoSize = true, ForeColor = Color.FromArgb(90, 90, 90) };
+            pnlFilter.Controls.AddRange(new Control[] { txtTalentSearch, cmbTalentPool, cmbTalentQuality, cmbTalentCat, chkTalentAllyOnly, chkTalentHidePreview, lblTalentCount });
+            EventHandler refill = (s, e) => FillTalentDexList();
+            txtTalentSearch.TextChanged += refill;
+            cmbTalentPool.SelectedIndexChanged += refill;
+            cmbTalentQuality.SelectedIndexChanged += refill;
+            cmbTalentCat.SelectedIndexChanged += refill;
+            chkTalentAllyOnly.CheckedChanged += refill;
+            chkTalentHidePreview.CheckedChanged += refill;
+
+            lblTalentAllySummary = new Label { Dock = DockStyle.Top, Height = 74, ForeColor = Color.FromArgb(45, 75, 110), Padding = new Padding(0, 4, 0, 0) };
+            lvTalentDex = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
+            foreach (var c in new[] { new { t = "天赋", w = 104 }, new { t = "品质", w = 66 }, new { t = "类别", w = 76 }, new { t = "来源", w = 66 }, new { t = "世界上限", w = 64 }, new { t = "同道里", w = 56 }, new { t = "存档里", w = 54 }, new { t = "效果", w = 620 } })
+                lvTalentDex.Columns.Add(c.t, c.w);
+            lvTalentDex.SelectedIndexChanged += (s, e) => { if (lvTalentDex.SelectedItems.Count > 0) ShowTalentDetail((int)lvTalentDex.SelectedItems[0].Tag); };
+            pnlLeft.Controls.Add(lvTalentDex);
+            pnlLeft.Controls.Add(lblTalentAllySummary);
+            pnlLeft.Controls.Add(pnlFilter);
+
+            // ---- 右：详情 + 谁带着 ----
+            var pnlRight = split.Panel2;
+            pnlRight.Padding = new Padding(10, 8, 8, 8);
+            lblTalentTitle = new Label { Dock = DockStyle.Top, Height = 32, Text = "在左边选一个天赋", Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
+            txtTalentInfo = new TextBox { Dock = DockStyle.Top, Height = 260, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246), Font = new Font("Microsoft YaHei UI", 9.5f) };
+            var lblHolders = new Label { Dock = DockStyle.Top, Height = 28, Text = "存档里带着这个天赋的人（双击跳到 NPC 天赋页去改）", Padding = new Padding(0, 8, 0, 0), Font = new Font(Font, FontStyle.Bold) };
+            lvTalentHolders = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
+            foreach (var c in new[] { new { t = "名字", w = 96 }, new { t = "关系", w = 92 }, new { t = "槽位", w = 76 }, new { t = "状态", w = 110 } })
+                lvTalentHolders.Columns.Add(c.t, c.w);
+            lvTalentHolders.DoubleClick += (s, e) => { if (lvTalentHolders.SelectedItems.Count > 0) JumpToNpcById((int)lvTalentHolders.SelectedItems[0].Tag); };
+            pnlRight.Controls.Add(lvTalentHolders);
+            pnlRight.Controls.Add(lblHolders);
+            pnlRight.Controls.Add(txtTalentInfo);
+            pnlRight.Controls.Add(lblTalentTitle);
+
+            tab.Controls.Add(split);
+        }
+
+        // 扫一遍存档里所有 NPC 的天赋槽，记下每个天赋谁带着
+        private void RefreshTalentDex()
+        {
+            if (lvTalentDex == null) return;
+            talentHolders.Clear();
+            var allyNode = GetDaoAllyNode();
+            var allies = new HashSet<long>(ReadIdList(allyNode != null ? allyNode.GetMapValue("npc_ids") : null));
+            var rel = GetRelationNode();
+            var spouses = new HashSet<long>(ReadIdList(rel != null ? rel.GetMapValue("dao_companion_npc_ids") : null));
+            var mainNode = rel != null ? rel.GetMapValue("dao_companion_npc_id") : null;
+            if (mainNode != null && mainNode.AsInt64(0) > 0) spouses.Add(mainNode.AsInt64(0));
+            foreach (var kv in saveNpcMap)
+            {
+                var tn = kv.Value.GetMapValue("talent") ?? kv.Value.GetMapValue("Talent");
+                var slots = tn != null && tn.Kind == MsgPackKind.Map ? (tn.GetMapValue("slots") ?? tn.GetMapValue("Slots")) : null;
+                if (slots == null || slots.Kind != MsgPackKind.Array || slots.ArrayItems == null) continue;
+                NpcConfigInfo cfg; GameDatabase.Npcs.TryGetValue(kv.Key, out cfg);
+                bool dead = GetNpcWorldStatus(kv.Key) == NpcWorldStatusDead;
+                foreach (var s in slots.ArrayItems)
+                {
+                    if (s.Kind != MsgPackKind.Map) continue;
+                    var tidN = s.GetMapValue("talent_id") ?? s.GetMapValue("TalentId");
+                    int tid = tidN != null ? tidN.AsInt32(0) : 0;
+                    if (tid <= 0) continue;
+                    var sidN = s.GetMapValue("slot_id") ?? s.GetMapValue("SlotId");
+                    var unlN = s.GetMapValue("unlocked") ?? s.GetMapValue("IsUnlocked");
+                    int sid = sidN != null ? sidN.AsInt32(0) : 0;
+                    var h = new TalentHolder
+                    {
+                        NpcId = kv.Key, SlotId = sid, Unlocked = unlN != null && unlN.AsBool(false), Ally = allies.Contains(kv.Key), Spouse = spouses.Contains(kv.Key), Dead = dead,
+                        Fixed = cfg != null && cfg.Slots.Any(x => x.SlotId == sid && x.FixedTalentId > 0 && x.FixedTalentId == tid)
+                    };
+                    List<TalentHolder> l;
+                    if (!talentHolders.TryGetValue(tid, out l)) talentHolders[tid] = l = new List<TalentHolder>();
+                    l.Add(h);
+                }
+            }
+
+            // 同道汇总：生效 = 同道 + 槽位已解锁 + 人还活着
+            var active = talentHolders.SelectMany(kv => kv.Value.Where(h => h.Ally && h.Unlocked && !h.Dead).Select(h => new { Tid = kv.Key, h.NpcId })).ToList();
+            var dup = active.GroupBy(x => x.Tid).Where(g => g.Count() > 1).OrderByDescending(g => g.Count())
+                .Select(g => string.Format("{0}×{1}（{2}）", TalentNameOf(g.Key), g.Count(), string.Join("、", g.Select(x => NpcName(x.NpcId))))).ToList();
+            int lockedN = talentHolders.Sum(kv => kv.Value.Count(h => h.Ally && !h.Unlocked));
+            if (currentSlot == null) lblTalentAllySummary.Text = "还没读存档：下面只显示游戏里全部的天赋。";
+            else
+                lblTalentAllySummary.Text = string.Format("当前同道 {0} 人，身上生效的天赋 {1} 个、{2} 种{3}。{4}",
+                    allies.Count, active.Count, active.Select(x => x.Tid).Distinct().Count(), lockedN > 0 ? string.Format("（另有 {0} 个槽位没解锁，不生效）", lockedN) : "",
+                    dup.Count > 0 ? "重复的：" + string.Join("；", dup) + "（同名天赋是否叠加以游戏「已获得天赋效果」为准）" : "没有重复的天赋。");
+            FillTalentDexList();
+            ShowTalentDetail(selectedDexTalent);
+        }
+
+        private static string TalentNameOf(int id) { TalentInfo t; return GameDatabase.Talents.TryGetValue(id, out t) ? t.Name : id.ToString(); }
+
+        private List<TalentHolder> HoldersOf(int tid) { List<TalentHolder> l; return talentHolders.TryGetValue(tid, out l) ? l : new List<TalentHolder>(); }
+
+        private void FillTalentDexList()
+        {
+            if (lvTalentDex == null) return;
+            string q = txtTalentSearch.Text.Trim();
+            int pool = cmbTalentPool.SelectedIndex, qi = cmbTalentQuality.SelectedIndex, ci = cmbTalentCat.SelectedIndex;
+            int keep = selectedDexTalent;
+            lvTalentDex.BeginUpdate();
+            lvTalentDex.Items.Clear();
+            foreach (var t in GameDatabase.TalentList)
+            {
+                if (chkTalentHidePreview.Checked && t.PreviewOnly) continue;
+                if (pool >= 1 && pool <= 3 && t.PoolId != pool) continue;
+                if (pool == 4 && t.PoolId != 0) continue;
+                if (qi > 0 && t.Quality != 6 - qi) continue;
+                if (ci > 0 && t.Category != ci) continue;
+                var hs = HoldersOf(t.Id);
+                // 搜索也能搜人名：输入「芊儿」列出她身上的天赋
+                if (q.Length > 0 && t.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && t.Desc.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && !hs.Any(h => NpcName(h.NpcId).Contains(q))) continue;
+                int allyOn = hs.Count(h => h.Ally && h.Unlocked && !h.Dead), allyAll = hs.Count(h => h.Ally);
+                if (chkTalentAllyOnly.Checked && allyAll == 0) continue;
+                var it = new ListViewItem(t.Name) { Tag = t.Id, ForeColor = TalentQualityColor(t.Quality) };
+                it.SubItems.Add(t.QualityText);
+                it.SubItems.Add(t.CategoryText);
+                it.SubItems.Add(t.PoolText);
+                it.SubItems.Add(t.PoolId == 0 ? "—" : t.WorldCap > 0 ? t.WorldCap + " 人" : "不限");
+                it.SubItems.Add(allyAll == 0 ? "" : allyOn == allyAll ? allyOn + " 人" : string.Format("{0}（{1}锁）", allyOn, allyAll - allyOn));
+                it.SubItems.Add(hs.Count > 0 ? hs.Count + " 人" : "");
+                it.SubItems.Add(t.Desc + (t.PreviewOnly ? "　[未实装]" : ""));
+                if (allyOn > 1) it.BackColor = Color.FromArgb(255, 240, 220);
+                else if (allyOn == 1) it.BackColor = Color.FromArgb(228, 245, 232);
+                lvTalentDex.Items.Add(it);
+                if (t.Id == keep) it.Selected = true;
+            }
+            lvTalentDex.EndUpdate();
+            lblTalentCount.Text = string.Format("共 {0} 个　绿底 = 同道身上有　橙底 = 两名以上同道都有", lvTalentDex.Items.Count);
+            if (lvTalentDex.SelectedItems.Count > 0) lvTalentDex.SelectedItems[0].EnsureVisible();
+        }
+
+        private void ShowTalentDetail(int tid)
+        {
+            TalentInfo t;
+            if (lvTalentHolders == null || !GameDatabase.Talents.TryGetValue(tid, out t)) return;
+            selectedDexTalent = tid;
+            lblTalentTitle.Text = t.Name;
+            lblTalentTitle.ForeColor = TalentQualityColor(t.Quality);
+            var sb = new StringBuilder();
+            sb.AppendLine(string.Format("{0}　·　{1}　·　ID {2}{3}", t.QualityText, t.CategoryText, t.Id, t.PreviewOnly ? "　·　游戏里还没实装" : ""));
+            sb.AppendLine();
+            sb.AppendLine("效果：" + t.Desc);
+            sb.AppendLine();
+            if (t.PoolId > 0)
+            {
+                sb.AppendLine(string.Format("来源：{0}随机天赋。NPC 的随机槽位如果是 {1} 号池，就有机会抽到；在【NPC 天赋】页可以直接给这种槽位换上。", t.PoolText, t.PoolId));
+                sb.AppendLine(t.WorldCap > 0
+                    ? string.Format("世界上限：随机生成时全世界最多 {0} 名 NPC 会抽到（用修改器换上的不受这个限制）。", t.WorldCap)
+                    : "世界上限：不限，随机生成时谁都可能抽到。");
+            }
+            else
+                sb.AppendLine("来源：固定天赋，不在随机池里，只有下面这些人的固定槽位才有（固定槽位游戏里换不掉）。");
+            var fixedCfg = GameDatabase.NpcList.SelectMany(n => n.Slots.Where(s => s.FixedTalentId == tid).Select(s => new { n, s })).ToList();
+            if (fixedCfg.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("游戏设定里固定带这个天赋的人：");
+                foreach (var x in fixedCfg.Take(30))
+                    sb.AppendLine(string.Format("  · {0}（{1}，第 {2} 槽{3}）", x.n.Name, string.IsNullOrEmpty(x.n.Title) ? "—" : x.n.Title, x.s.SlotId,
+                        x.s.RequiredRealmId > 0 ? "，" + RealmNameOf(x.s.RequiredRealmId) + "解锁" : ""));
+                if (fixedCfg.Count > 30) sb.AppendLine(string.Format("  ……一共 {0} 人", fixedCfg.Count));
+            }
+            txtTalentInfo.Text = sb.ToString();
+
+            lvTalentHolders.BeginUpdate();
+            lvTalentHolders.Items.Clear();
+            foreach (var h in HoldersOf(tid).OrderBy(h => h.Ally ? 0 : h.Spouse ? 1 : 2).ThenBy(h => h.Dead).ThenBy(h => h.NpcId))
+            {
+                var rels = new List<string>();
+                if (h.Ally) rels.Add("同道");
+                if (h.Spouse) rels.Add("道侣");
+                var it = new ListViewItem(NpcName(h.NpcId)) { Tag = h.NpcId };
+                it.SubItems.Add(rels.Count > 0 ? string.Join("·", rels) : "—");
+                it.SubItems.Add(string.Format("{0} 槽·{1}", h.SlotId, h.Fixed ? "固定" : "随机"));
+                it.SubItems.Add(h.Dead ? "已故" : !h.Unlocked ? "槽位未解锁" : h.Ally ? "✔ 生效中" : "已解锁（不是同道）");
+                if (h.Dead) it.ForeColor = Color.FromArgb(170, 50, 50);
+                else if (h.Ally && h.Unlocked) it.ForeColor = Color.FromArgb(22, 120, 70);
+                else if (!h.Unlocked) it.ForeColor = Color.Gray;
+                lvTalentHolders.Items.Add(it);
+            }
+            lvTalentHolders.EndUpdate();
+        }
+
+        // =========================================================================
+        // 8.5 灵宠图鉴（结丹期版本新增）
+        //   数据来自 tbpetbase / tbpetstage（misc_db 的 pet / petstage / petskill 段）。
+        //   存档里的灵宠在 playerModel.battle_pets（格式见 GetPetListNode）。这一页显示图鉴、
+        //   把结契 / 培养要用的物品补进背包，并能改已结契灵宠的等阶（被动灵技、出战队伍留给游戏里选）。
+        // =========================================================================
+        private ListView lvPets;
+        private Label lblPetTitle;
+        private TextBox txtPetInfo;
+        private Label lblPetSave;
+        private Button btnPetContractItems, btnPetGrowItems;
+        private int selectedPetId = 0;
+        private HashSet<int> petIdsInSave = new HashSet<int>();
+        private Dictionary<int, int> petRanksInSave = new Dictionary<int, int>();   // 已结契灵宠 → 等阶
+        private HashSet<int> petTeamInSave = new HashSet<int>();
+        private ComboBox cmbPetRank;
+        private Button btnPetRank;
+        private ComboBox[] cmbPetPassive = new ComboBox[3];   // passives[i]：第 i+1 阶的被动，A 或 B 二选一
+        private int[,] petPassiveIds = new int[3, 2];
+        private Button btnPetPassive;
+        private const int PetMaxOpenRank = 2;   // 化形（第 3 阶）对应元婴，tbconstants.pet 里 PET_NASCENT_SOUL_BREAKTHROUGH_ENABLED = false
+
+        private void BuildPetTab(TabPage tab)
+        {
+            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
+            Shown += (s, e) => { try { split.SplitterDistance = 470; } catch { } };
+            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 300) split.SplitterDistance = 470; } catch { } RefreshPetTab(); };
+
+            var pnlLeft = split.Panel1;
+            pnlLeft.Padding = new Padding(8);
+            var lblList = new Label { Text = "全部灵宠（" + MiscDatabase.Pets.Count + " 只）", Dock = DockStyle.Top, Height = 26, Font = new Font(Font, FontStyle.Bold) };
+            lvPets = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
+            lvPets.Columns.Add("名字", 82);
+            lvPets.Columns.Add("品质", 46);
+            lvPets.Columns.Add("种族", 46);
+            lvPets.Columns.Add("五行", 40);
+            lvPets.Columns.Add("结契信物", 110);
+            lvPets.Columns.Add("存档里", 100);
+            lvPets.SelectedIndexChanged += (s, e) => { if (lvPets.SelectedItems.Count > 0) SelectPet((int)lvPets.SelectedItems[0].Tag); };
+            pnlLeft.Controls.Add(lvPets);
+            pnlLeft.Controls.Add(lblList);
+
+            var pnlRight = split.Panel2;
+            pnlRight.Padding = new Padding(12);
+            lblPetSave = new Label { Dock = DockStyle.Top, Height = 46, ForeColor = Color.FromArgb(45, 75, 110), Text = "" };
+            lblPetTitle = new Label { Dock = DockStyle.Top, Height = 32, Text = "请在左边选一只灵宠", Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
+            txtPetInfo = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246), Font = new Font("Microsoft YaHei UI", 9.5f) };
+            var pnlBtns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(0, 8, 0, 0) };
+            btnPetContractItems = new Button { Text = "把结契要的信物补齐到背包", Size = new Size(230, 36), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnPetGrowItems = new Button { Text = "把培养到化形的材料补齐到背包", Size = new Size(250, 36), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnPetContractItems.Click += (s, e) => { var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId); if (p != null) TopUpItemsAndWrite(PetContractNeeds(p), "结契【" + p.Name + "】"); };
+            btnPetGrowItems.Click += (s, e) => { var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId); if (p != null) TopUpItemsAndWrite(PetGrowNeeds(p), "把【" + p.Name + "】培养到" + MiscDatabase.PetRankName(PetMaxRank(p))); };
+            pnlBtns.Controls.Add(btnPetContractItems);
+            pnlBtns.Controls.Add(btnPetGrowItems);
+            var pnlRank = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 6, 0, 0) };
+            pnlRank.Controls.Add(new Label { Text = "已结契灵宠的等阶：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) });
+            cmbPetRank = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Enabled = false };
+            btnPetRank = new Button { Text = "写入等阶", Size = new Size(110, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnPetRank.Click += (s, e) => SetPetRankAndWrite();
+            pnlRank.Controls.Add(cmbPetRank);
+            pnlRank.Controls.Add(btnPetRank);
+            var pnlPassive = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 6, 0, 0), WrapContents = false };
+            pnlPassive.Controls.Add(new Label { Text = "被动灵技：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) });
+            for (int i = 0; i < 3; i++)
+            {
+                cmbPetPassive[i] = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 168, Enabled = false };
+                pnlPassive.Controls.Add(cmbPetPassive[i]);
+            }
+            btnPetPassive = new Button { Text = "写入被动", Size = new Size(100, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnPetPassive.Click += (s, e) => SetPetPassivesAndWrite();
+            pnlPassive.Controls.Add(btnPetPassive);
+            pnlRight.Controls.Add(txtPetInfo);
+            pnlRight.Controls.Add(pnlRank);   // 要在 txtPetInfo（Fill）之后加，才会排在按钮上方而不被挡住
+            pnlRight.Controls.Add(pnlPassive);
+            pnlRight.Controls.Add(pnlBtns);
+            pnlRight.Controls.Add(lblPetTitle);
+            pnlRight.Controls.Add(lblPetSave);
+
+            tab.Controls.Add(split);
+        }
+
+        private static string PetItemName(int id)
+        {
+            ItemInfo info;
+            return GameDatabase.Items.TryGetValue(id, out info) ? info.Name : ("物品" + id);
+        }
+
+        private static int PetMaxRank(PetInfo p)
+        {
+            List<PetStageInfo> st;
+            return MiscDatabase.PetStages.TryGetValue(p.NpcId, out st) && st.Count > 0 ? st.Max(x => x.Rank) : p.InitialRank;
+        }
+
+        private static List<KeyValuePair<int, long>> PetContractNeeds(PetInfo p)
+        {
+            var r = new List<KeyValuePair<int, long>>();
+            if (p.ContractItemId > 0 && p.ContractItemCount > 0) r.Add(new KeyValuePair<int, long>(p.ContractItemId, p.ContractItemCount));
+            return r;
+        }
+
+        // 从初始等阶一路突破到最高阶，一共要的培养材料和突破材料
+        private static List<KeyValuePair<int, long>> PetGrowNeeds(PetInfo p)
+        {
+            var sum = new Dictionary<int, long>();
+            List<PetStageInfo> st;
+            if (MiscDatabase.PetStages.TryGetValue(p.NpcId, out st))
+                foreach (var s in st.Where(x => x.Rank > p.InitialRank))
+                {
+                    if (s.Material > 0 && s.MaterialCount > 0) { long v; sum.TryGetValue(s.Material, out v); sum[s.Material] = v + s.MaterialCount; }
+                    if (s.BreakMaterial > 0 && s.BreakCount > 0) { long v; sum.TryGetValue(s.BreakMaterial, out v); sum[s.BreakMaterial] = v + s.BreakCount; }
+                }
+            return sum.Select(kv => new KeyValuePair<int, long>(kv.Key, kv.Value)).ToList();
+        }
+
+        // playerModel.battle_pets = { pets: [{npc, rank, passives[3]}], team: [4 个 npc id，0 = 空位], bonds, newPet }
+        //   rank 0 灵窍 … 3 化形；passives[i] 是突破到第 i+1 阶时选的被动灵技（0 = 还没选）
+        private MsgPackNode GetPetListNode()
+        {
+            var pm = GetPlayerModelNode();
+            var bp = pm != null ? pm.GetMapValue("battle_pets") : null;
+            var pets = bp != null && bp.Kind == MsgPackKind.Map ? bp.GetMapValue("pets") : null;
+            return pets != null && pets.Kind == MsgPackKind.Array ? pets : null;
+        }
+
+        private MsgPackNode FindPetEntry(int npcId)
+        {
+            var pets = GetPetListNode();
+            if (pets == null) return null;
+            foreach (var e in pets.ArrayItems)
+                if (e.Kind == MsgPackKind.Map && e.GetMapValue("npc") != null && e.GetMapValue("npc").AsInt64(0) == npcId) return e;
+            return null;
+        }
+
+        private string ReadPetSaveState()
+        {
+            petIdsInSave.Clear(); petRanksInSave.Clear(); petTeamInSave.Clear();
+            var pm = GetPlayerModelNode();
+            if (pm == null || pm.Kind != MsgPackKind.Map) return "";
+            var bp = pm.GetMapValue("battle_pets");
+            if (bp == null) return "这个存档是结丹期之前的版本，还没有灵宠系统。";
+            if (bp.Kind == MsgPackKind.Nil) return "这个存档里还没有结契的灵宠。先在游戏里结契（可以用下面的按钮把信物补进背包），存档后就能在这里改等阶。";
+            var pets = GetPetListNode();
+            if (pets != null)
+            {
+                foreach (var e in pets.ArrayItems)
+                {
+                    if (e.Kind != MsgPackKind.Map || e.GetMapValue("npc") == null) continue;
+                    int id = e.GetMapValue("npc").AsInt32(0);
+                    petRanksInSave[id] = e.GetMapValue("rank") != null ? e.GetMapValue("rank").AsInt32(0) : 0;
+                    petIdsInSave.Add(id);
+                }
+                var team = bp.GetMapValue("team");
+                if (team != null && team.Kind == MsgPackKind.Array) foreach (var x in team.ArrayItems) if (x.AsInt64(0) > 0) petTeamInSave.Add(x.AsInt32(0));
+                return string.Format("已结契 {0} 只灵宠，出战 {1} 只（列表里“存档里”一栏）。可以在下面改已结契灵宠的等阶；出战队伍和被动灵技在游戏里调整。", petRanksInSave.Count, petTeamInSave.Count);
+            }
+            var petIds = new HashSet<int>(MiscDatabase.Pets.Select(x => x.NpcId));
+            var stack = new Stack<MsgPackNode>(); stack.Push(bp);
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                if (n == null) continue;
+                if (n.Kind == MsgPackKind.Int || n.Kind == MsgPackKind.UInt) { long v = n.AsInt64(0); if (v > 0 && v < int.MaxValue && petIds.Contains((int)v)) petIdsInSave.Add((int)v); }
+                if (n.ArrayItems != null) foreach (var c in n.ArrayItems) stack.Push(c);
+                if (n.MapEntries != null) foreach (var kv in n.MapEntries) { stack.Push(kv.Key); stack.Push(kv.Value); }
+            }
+            return string.Format("存档里有灵宠数据，里面出现了 {0} 只灵宠（列表里标“出现”）。灵宠本身暂时只读：格式还没核对，等核对后再加编辑。", petIdsInSave.Count);
+        }
+
+        private void RefreshPetTab()
+        {
+            if (lvPets == null) return;
+            lblPetSave.Text = currentSlot == null ? "请先选择存档。" : ReadPetSaveState();
+            lvPets.BeginUpdate();
+            lvPets.Items.Clear();
+            foreach (var p in MiscDatabase.Pets.OrderByDescending(x => x.Quality).ThenBy(x => x.NpcId))
+            {
+                string q, sp;
+                var it = new ListViewItem(p.Name) { Tag = p.NpcId };
+                it.SubItems.Add(MiscDatabase.PetQualityNames.TryGetValue(p.Quality, out q) ? q : p.Quality.ToString());
+                it.SubItems.Add(MiscDatabase.PetSpeciesNames.TryGetValue(p.Species, out sp) ? sp : p.Species.ToString());
+                it.SubItems.Add(PillDatabase.ElementName(p.Element));
+                it.SubItems.Add(PetItemName(p.ContractItemId) + " ×" + p.ContractItemCount.ToString("N0"));
+                int prk;
+                it.SubItems.Add(petRanksInSave.TryGetValue(p.NpcId, out prk) ? MiscDatabase.PetRankName(prk) + (petTeamInSave.Contains(p.NpcId) ? " · 出战" : "") : petIdsInSave.Contains(p.NpcId) ? "出现" : "");
+                if (petRanksInSave.ContainsKey(p.NpcId)) it.BackColor = Color.FromArgb(225, 248, 230);
+                if (p.NpcId == selectedPetId) it.Selected = true;
+                lvPets.Items.Add(it);
+            }
+            lvPets.EndUpdate();
+            if (selectedPetId != 0) SelectPet(selectedPetId);
+        }
+
+        private void SelectPet(int npcId)
+        {
+            var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == npcId);
+            if (p == null) return;
+            selectedPetId = npcId;
+            string q, sp;
+            string qn = MiscDatabase.PetQualityNames.TryGetValue(p.Quality, out q) ? q : p.Quality.ToString();
+            string spn = MiscDatabase.PetSpeciesNames.TryGetValue(p.Species, out sp) ? sp : p.Species.ToString();
+            lblPetTitle.Text = string.Format("{0}　（{1} · {2} · {3}行）", p.Name, qn, spn, PillDatabase.ElementName(p.Element));
+            bool have = currentSlot != null;
+            var sb = new StringBuilder();
+            sb.AppendLine("在哪里：" + (p.Location.Length > 0 ? p.Location : "未知") + (p.NeedPlayerRealm > 0 ? string.Format("（主角达到{0}后出现）", RealmNameOf(p.NeedPlayerRealm)) : ""));
+            sb.AppendLine(string.Format("结契：{0} ×{1:N0}{2}", PetItemName(p.ContractItemId), p.ContractItemCount, have ? string.Format("（背包里有 {0:N0}）", GetBagItemTotal(p.ContractItemId)) : ""));
+            sb.AppendLine("初始等阶：" + MiscDatabase.PetRankName(p.InitialRank));
+            if (p.InitialActiveSkill > 0) sb.AppendLine(string.Format("主动灵技【{0}】：{1}", MiscDatabase.PetSkillName(p.InitialActiveSkill), MiscDatabase.PetSkillDesc(p.InitialActiveSkill)));
+            sb.AppendLine();
+            List<PetStageInfo> st;
+            if (MiscDatabase.PetStages.TryGetValue(p.NpcId, out st))
+                foreach (var s in st.OrderBy(x => x.Rank))
+                {
+                    var mats = new List<string>();
+                    if (s.Material > 0 && s.MaterialCount > 0) mats.Add("培养 " + PetItemName(s.Material) + " ×" + s.MaterialCount);
+                    if (s.BreakMaterial > 0 && s.BreakCount > 0) mats.Add("突破 " + PetItemName(s.BreakMaterial) + " ×" + s.BreakCount);
+                    sb.AppendLine(string.Format("■ {0}（第 {1} 阶）{2}", MiscDatabase.PetRankName(s.Rank), s.Rank,
+                        s.Rank <= p.InitialRank ? "　—— 结契时就有" : "　—— " + (mats.Count > 0 ? string.Join("，", mats) : "不需要材料")));
+                    if (s.ActiveSkill > 0 && s.ActiveSkill != p.InitialActiveSkill) sb.AppendLine(string.Format("    主动灵技【{0}】：{1}", MiscDatabase.PetSkillName(s.ActiveSkill), MiscDatabase.PetSkillDesc(s.ActiveSkill)));
+                    sb.AppendLine("    被动灵技二选一：");
+                    sb.AppendLine(string.Format("      A【{0}】{1}", MiscDatabase.PetSkillName(s.PassiveA), MiscDatabase.PetSkillDesc(s.PassiveA)));
+                    sb.AppendLine(string.Format("      B【{0}】{1}", MiscDatabase.PetSkillName(s.PassiveB), MiscDatabase.PetSkillDesc(s.PassiveB)));
+                }
+            var grow = PetGrowNeeds(p);
+            sb.AppendLine();
+            sb.AppendLine("培养到" + MiscDatabase.PetRankName(PetMaxRank(p)) + "一共要：" + (grow.Count == 0 ? "不需要材料" :
+                string.Join("，", grow.Select(kv => string.Format("{0} ×{1:N0}{2}", PetItemName(kv.Key), kv.Value, have ? string.Format("（有 {0:N0}）", GetBagItemTotal(kv.Key)) : "")))));
+            sb.AppendLine();
+            sb.AppendLine("说明：结契要在游戏里找到它、用信物完成，这一页能把要用的物品补进背包；结契之后可以在下面直接改等阶和每阶的被动灵技（A / B 二选一）。");
+            txtPetInfo.Text = sb.ToString();
+            btnPetContractItems.Enabled = have && PetContractNeeds(p).Count > 0;
+            btnPetGrowItems.Enabled = have && grow.Count > 0;
+
+            int cur = -1;
+            bool contracted = have && petRanksInSave.TryGetValue(p.NpcId, out cur);
+            if (!contracted) cur = -1;
+            cmbPetRank.Items.Clear();
+            for (int r = 0; r <= Math.Max(PetMaxRank(p), 0); r++)
+                cmbPetRank.Items.Add(r + " · " + MiscDatabase.PetRankName(r) + (r > PetMaxOpenRank ? "（未开放）" : ""));
+            if (contracted && cur >= 0 && cur < cmbPetRank.Items.Count) cmbPetRank.SelectedIndex = cur;
+            cmbPetRank.Enabled = btnPetRank.Enabled = contracted;
+            FillPetPassiveCombos(p.NpcId, contracted ? cur : -1);
+            if (contracted)
+            {
+                var e = FindPetEntry(p.NpcId);
+                var ps = e != null ? e.GetMapValue("passives") : null;
+                var picked = new List<string>();
+                if (ps != null && ps.Kind == MsgPackKind.Array)
+                    for (int i = 0; i < ps.ArrayItems.Count; i++)
+                    {
+                        long v = ps.ArrayItems[i].AsInt64(0);
+                        if (i + 1 <= cur) picked.Add(string.Format("第 {0} 阶：{1}", i + 1, v == 0 ? "还没选" : MiscDatabase.PetSkillName((int)v)));
+                    }
+                txtPetInfo.Text = string.Format("★ 你已结契：当前{0}{1}{2}\r\n\r\n", MiscDatabase.PetRankName(cur), petTeamInSave.Contains(p.NpcId) ? "，在出战队伍里" : "",
+                    picked.Count > 0 ? "。被动灵技：" + string.Join("；", picked) : "") + txtPetInfo.Text;
+            }
+        }
+
+        // 下拉框：每阶一个，A / B 二选一；只有已到达的阶可以改；还没到的阶预选 A，升阶时用它填新槽
+        private void FillPetPassiveCombos(int npcId, int curRank)
+        {
+            List<PetStageInfo> st;
+            MiscDatabase.PetStages.TryGetValue(npcId, out st);
+            var e = curRank >= 0 ? FindPetEntry(npcId) : null;
+            var ps = e != null ? e.GetMapValue("passives") : null;
+            for (int i = 0; i < 3; i++)
+            {
+                var cb = cmbPetPassive[i];
+                cb.Items.Clear();
+                petPassiveIds[i, 0] = petPassiveIds[i, 1] = 0;
+                var s = st != null ? st.FirstOrDefault(x => x.Rank == i + 1) : null;
+                if (s == null) { cb.Enabled = false; continue; }
+                petPassiveIds[i, 0] = s.PassiveA; petPassiveIds[i, 1] = s.PassiveB;
+                cb.Items.Add(string.Format("{0}阶 A·{1}", i + 1, MiscDatabase.PetSkillName(s.PassiveA)));
+                cb.Items.Add(string.Format("{0}阶 B·{1}", i + 1, MiscDatabase.PetSkillName(s.PassiveB)));
+                long v = ps != null && ps.Kind == MsgPackKind.Array && i < ps.ArrayItems.Count ? ps.ArrayItems[i].AsInt64(0) : 0;
+                cb.SelectedIndex = v == s.PassiveB && v != 0 ? 1 : v == s.PassiveA && v != 0 ? 0 : (i + 1 > curRank ? 0 : -1);
+                cb.Enabled = curRank >= i + 1;
+            }
+            btnPetPassive.Enabled = curRank >= 1 && cmbPetPassive.Any(c => c.Enabled);
+        }
+
+        private int PickedPetPassive(int i)
+        {
+            int k = cmbPetPassive[i].SelectedIndex;
+            return k < 0 || k > 1 ? 0 : petPassiveIds[i, k];
+        }
+
+        private static void EnsurePetPassiveSlots(MsgPackNode e, int n)
+        {
+            var ps = e.GetMapValue("passives");
+            if (ps == null || ps.Kind != MsgPackKind.Array) { ps = MsgPackNode.CreateArray(); e.SetMapValue("passives", ps); }
+            while (ps.ArrayItems.Count < n) { var z = MsgPackNode.CreateInt(0); z.Parent = ps; ps.ArrayItems.Add(z); ps.MarkModified(); }
+        }
+
+        private void SetPetPassivesAndWrite()
+        {
+            if (currentSlot == null || selectedPetId == 0) return;
+            var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId);
+            if (p == null) return;
+            var picks = new int[3];
+            for (int i = 0; i < 3; i++) picks[i] = PickedPetPassive(i);
+            ReloadIfDiskChanged();
+            var e = FindPetEntry(p.NpcId);
+            if (e == null) { MessageBox.Show(this, "最新的存档里没有这只灵宠了，请刷新后再试。", "提示"); RefreshPetTab(); return; }
+            int rank = e.GetMapValue("rank") != null ? e.GetMapValue("rank").AsInt32(0) : 0;
+            var ps = e.GetMapValue("passives");
+            var changes = new List<string>();
+            for (int i = 0; i < Math.Min(3, rank); i++)
+            {
+                if (picks[i] == 0) continue;
+                long old = ps != null && ps.Kind == MsgPackKind.Array && i < ps.ArrayItems.Count ? ps.ArrayItems[i].AsInt64(0) : 0;
+                if (old == picks[i]) continue;
+                changes.Add(string.Format("• 第 {0} 阶：{1} → {2}\n    {3}", i + 1, old == 0 ? "还没选" : MiscDatabase.PetSkillName((int)old), MiscDatabase.PetSkillName(picks[i]), MiscDatabase.PetSkillDesc(picks[i])));
+            }
+            if (changes.Count == 0) { lblStatus.Text = "【" + p.Name + "】的被动灵技没有变化，没有写入。"; return; }
+            if (MessageBox.Show(this, "改【" + p.Name + "】的被动灵技：\n" + string.Join("\n", changes) + "\n\n（写入前会自动备份）", "改灵宠被动", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            EnsurePetPassiveSlots(e, Math.Min(3, rank));
+            ps = e.GetMapValue("passives");
+            for (int i = 0; i < Math.Min(3, rank); i++)
+                if (picks[i] != 0 && ps.ArrayItems[i].AsInt64(0) != picks[i]) ps.ArrayItems[i].SetIntValue(picks[i]);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshPetTab();
+            lblStatus.Text = string.Format("✅ 已改【{0}】的 {1} 个被动灵技，并写入 [{2}]。", p.Name, changes.Count, currentSlot.SlotName);
+        }
+
+        private void SetPetRankAndWrite()
+        {
+            if (currentSlot == null || selectedPetId == 0 || cmbPetRank.SelectedIndex < 0) return;
+            var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId);
+            if (p == null) return;
+            int rank = cmbPetRank.SelectedIndex;
+            ReloadIfDiskChanged();
+            var e = FindPetEntry(p.NpcId);
+            if (e == null) { MessageBox.Show(this, "最新的存档里没有这只灵宠了，请刷新后再试。", "提示"); RefreshPetTab(); return; }
+            var rn = e.GetMapValue("rank");
+            int old = rn != null ? rn.AsInt32(0) : 0;
+            if (old == rank) { lblStatus.Text = "【" + p.Name + "】已经是" + MiscDatabase.PetRankName(rank) + "，没有写入。"; return; }
+            var warn = new List<string>();
+            if (rank > PetMaxOpenRank) warn.Add(MiscDatabase.PetRankName(rank) + "对应元婴期，游戏当前版本还没开放灵宠的这一阶突破，改了可能显示异常。");
+            int pr = GetPlayerRealm();
+            if (pr > 0 && rank + 1 > pr && rank <= PetMaxOpenRank) warn.Add(string.Format("灵宠的{0}对应{1}，比你现在的境界高。", MiscDatabase.PetRankName(rank), RealmNameOf(rank + 1)));
+            string msg = string.Format("把【{0}】从{1}改为{2}？\n\n{3}• 突破要的材料不会扣，主动灵技随等阶自动变化。\n• {4}\n（写入前会自动备份）",
+                p.Name, MiscDatabase.PetRankName(old), MiscDatabase.PetRankName(rank),
+                warn.Count > 0 ? "⚠ " + string.Join("\n⚠ ", warn) + "\n\n" : "",
+                rank > old ? "新解锁的被动灵技按下面「被动灵技」里选的写入（默认 A），以后也可以在这里改。" : "高于新等阶的被动灵技会清掉。");
+            if (MessageBox.Show(this, msg, "改灵宠等阶", MessageBoxButtons.YesNo, warn.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var newPicks = new int[3];
+            for (int i = 0; i < 3; i++) newPicks[i] = PickedPetPassive(i) != 0 ? PickedPetPassive(i) : petPassiveIds[i, 0];
+            if (rn != null && rn.Kind != MsgPackKind.Nil) rn.SetIntValue(rank); else e.SetMapValue("rank", MsgPackNode.CreateInt(rank));
+            if (rank > old) EnsurePetPassiveSlots(e, Math.Min(3, rank));
+            var ps = e.GetMapValue("passives");
+            if (ps != null && ps.Kind == MsgPackKind.Array)
+            {
+                for (int i = rank; i < ps.ArrayItems.Count; i++)
+                    if (ps.ArrayItems[i].AsInt64(0) != 0) ps.ArrayItems[i].SetIntValue(0);
+                for (int i = 0; i < Math.Min(rank, ps.ArrayItems.Count); i++)   // 新到达的阶：空槽填上选的（默认 A）
+                    if (ps.ArrayItems[i].AsInt64(0) == 0 && newPicks[i] != 0) ps.ArrayItems[i].SetIntValue(newPicks[i]);
+            }
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshPetTab();
+            lblStatus.Text = string.Format("✅ 已把【{0}】改为{1}，并写入 [{2}]。", p.Name, MiscDatabase.PetRankName(rank), currentSlot.SlotName);
+        }
+
+        private static string RealmShort(int realmId) { return RealmNameOf(realmId).TrimEnd('期'); }
+
+        private static string RealmNameOf(int realmId)
+        {
+            RealmInfo r;
+            return MiscDatabase.Realms.TryGetValue(realmId, out r) ? r.Name : ("境界 " + realmId);
+        }
+
+        // 把一组物品补到"至少有这么多"：已经够的不动，不够的补差额；只写一次存档
+        private void TopUpItemsAndWrite(List<KeyValuePair<int, long>> needs, string purpose)
+        {
+            if (currentSlot == null || needs == null || needs.Count == 0) return;
+            ReloadIfDiskChanged();
+            if (GetBagItemsNode() == null || GetBagNode() == null) { MessageBox.Show(this, "存档里没找到背包数据。", "错误"); return; }
+            var todo = new List<Tuple<ItemInfo, long, long>>();   // 物品, 现有, 目标
+            var blocked = new List<string>();
+            foreach (var kv in needs)
+            {
+                ItemInfo info;
+                if (!GameDatabase.Items.TryGetValue(kv.Key, out info)) { blocked.Add("物品 " + kv.Key + "（数据里没有）"); continue; }
+                long have = GetBagItemTotal(kv.Key);
+                if (have >= kv.Value) continue;
+                if (info.Addable == 0 || info.Format != 0) { blocked.Add(info.Name + "（不能凭空添加）"); continue; }
+                todo.Add(Tuple.Create(info, have, kv.Value));
+            }
+            if (todo.Count == 0)
+            {
+                lblStatus.Text = blocked.Count > 0 ? "没有可以补的物品：" + string.Join("、", blocked) : "背包里的物品已经够" + purpose + "了。";
+                return;
+            }
+            long newCells = todo.Sum(t => { long missing = t.Item3 - t.Item2; return (missing + t.Item1.MaxPerGrid - 1) / t.Item1.MaxPerGrid; });
+            if (newCells > MaxNewStacksPerAdd) { MessageBox.Show(this, string.Format("要新开大约 {0} 格，太多了（一次最多 {1} 格）。", newCells, MaxNewStacksPerAdd), "数量太多"); return; }
+            var lines = todo.Select(t => string.Format("• {0}：{1:N0} → {2:N0}{3}", t.Item1.Name, t.Item2, t.Item3,
+                t.Item1.Addable == 2 ? "（未验证）" : t.Item1.Addable == 3 ? "（任务物品）" : "")).ToList();
+            bool risky = todo.Any(t => t.Item1.Addable == 2 || t.Item1.Addable == 3);
+            string msg = "为了" + purpose + "，要把这些物品补到需要的数量：\n" + string.Join("\n", lines) +
+                (blocked.Count > 0 ? "\n\n这些补不了：" + string.Join("、", blocked) : "") +
+                (risky ? "\n\n标“未验证”的物品在你的存档里从没出现过，无法确认游戏用什么格式保存，添加后可能显示异常。" : "") +
+                "\n（写入前会自动备份，可以撤销）\n\n确定要写入吗？";
+            if (MessageBox.Show(this, msg, risky ? "未验证的物品" : "确认", MessageBoxButtons.YesNo, risky ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+            foreach (var t in todo) SetBagItemTotal(t.Item1.Id, t.Item3);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshBagListView();
+            RefreshPetTab();
+            lblStatus.Text = string.Format("✅ 已为{0}补齐 {1} 种物品（{2}），并写入 [{3}]。", purpose, todo.Count,
+                string.Join("、", todo.Select(t => t.Item1.Name + "×" + (t.Item3 - t.Item2).ToString("N0"))), currentSlot.SlotName);
+        }
+
+        // =========================================================================
         // 8.6 法宝词条
         //   背包 bag.items 里格式编号 2 的是法宝：
         //     alchemy_attrs   = [[属性ID, 数值], ...]          主属性（整数）
@@ -4084,9 +4951,11 @@ namespace WorldApartSaveEditor
         private Label lblArtTitle;
         private Label[] lblArtAttr = new Label[3];
         private NumericUpDown[] numArtAttr = new NumericUpDown[3];
-        private ComboBox[] cmbArtAffix = new ComboBox[3];
-        private NumericUpDown[] numArtAffix = new NumericUpDown[3];
-        private Label[] lblArtAffixRange = new Label[3];
+        // 灵纹（词条）条数：游戏里 炼气 2 / 筑基 3 / 结丹 4 条（结丹期版本起最多 4 条）
+        private const int MaxArtifactAffixes = 4;
+        private ComboBox[] cmbArtAffix = new ComboBox[MaxArtifactAffixes];
+        private NumericUpDown[] numArtAffix = new NumericUpDown[MaxArtifactAffixes];
+        private Label[] lblArtAffixRange = new Label[MaxArtifactAffixes];
         private CheckBox chkArtAllowOutOfRange;
         private CheckBox chkArtClearPending;
         private Label lblArtPending;
@@ -4153,8 +5022,8 @@ namespace WorldApartSaveEditor
                 grpAttr.Controls.Add(numArtAttr[i]);
             }
 
-            var grpAffix = new GroupBox { Text = "词条（下拉框选词条，右边填数值）", Location = new Point(12, 172), Size = new Size(700, 160) };
-            for (int i = 0; i < 3; i++)
+            var grpAffix = new GroupBox { Text = "词条（下拉框选词条，右边填数值）", Location = new Point(12, 172), Size = new Size(700, 200) };
+            for (int i = 0; i < MaxArtifactAffixes; i++)
             {
                 int idx = i;
                 var lbl = new Label { Text = "词条 " + (i + 1) + "：", Location = new Point(16, 30 + i * 40), AutoSize = true };
@@ -4166,14 +5035,14 @@ namespace WorldApartSaveEditor
                 grpAffix.Controls.AddRange(new Control[] { lbl, cmbArtAffix[i], numArtAffix[i], lblArtAffixRange[i] });
             }
 
-            chkArtAllowOutOfRange = new CheckBox { Text = "允许数值超出游戏正常范围（不推荐）", Location = new Point(16, 342), AutoSize = true };
-            lblArtPending = new Label { Location = new Point(16, 370), Size = new Size(690, 22), ForeColor = Color.FromArgb(150, 90, 20) };
-            chkArtClearPending = new CheckBox { Text = "同时清除这件法宝\"洗练后还没确认\"的词条", Location = new Point(16, 394), AutoSize = true, Checked = true };
+            chkArtAllowOutOfRange = new CheckBox { Text = "允许数值超出游戏正常范围（不推荐）", Location = new Point(16, 382), AutoSize = true };
+            lblArtPending = new Label { Location = new Point(16, 410), Size = new Size(690, 22), ForeColor = Color.FromArgb(150, 90, 20) };
+            chkArtClearPending = new CheckBox { Text = "同时清除这件法宝\"洗练后还没确认\"的词条", Location = new Point(16, 434), AutoSize = true, Checked = true };
 
             var btnApply = new Button
             {
                 Text = "写入这件法宝的修改",
-                Location = new Point(16, 428),
+                Location = new Point(16, 468),
                 Size = new Size(230, 36),
                 BackColor = Color.FromArgb(22, 120, 70),
                 ForeColor = Color.White,
@@ -4185,26 +5054,24 @@ namespace WorldApartSaveEditor
             var lblNote = new Label
             {
                 Text = "说明：词条数值按游戏规则限制在该词条的最小~最大值之间；标\"⚠未实装\"的是游戏自己标注还没启用的词条，选了可能没效果。\r\n改词条不会重算评分；要改品阶（会按炼制原型重设主属性和评分）请用下面的按钮。",
-                Location = new Point(16, 474),
+                Location = new Point(16, 514),
                 Size = new Size(700, 64),
                 ForeColor = Color.FromArgb(120, 90, 40)
             };
 
             // 品阶 / 加词条槽
-            var grpTier = new GroupBox { Text = "品阶 && 词条槽（单独写入）", Location = new Point(12, 544), Size = new Size(700, 64) };
+            var grpTier = new GroupBox { Text = "品阶 && 词条槽（单独写入）", Location = new Point(12, 584), Size = new Size(700, 64) };
             var lblTier = new Label { Text = "品阶：", Location = new Point(14, 28), AutoSize = true };
             cmbArtTier = new ComboBox { Location = new Point(60, 24), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbArtTier.Items.AddRange(TierNames.Skip(1).Cast<object>().ToArray());
             var btnTier = new Button { Text = "改品阶（重设主属性和评分）", Location = new Point(160, 21), Size = new Size(230, 30) };
             btnTier.Click += (s, e) => SetArtifactTierAndWrite();
-            var btnAddAffix = new Button { Text = "➕ 加一条词条槽（最多 3 条）", Location = new Point(400, 21), Size = new Size(220, 30) };
+            var btnAddAffix = new Button { Text = "➕ 加一条词条槽（炼气2/筑基3/结丹4）", Location = new Point(400, 21), Size = new Size(260, 30) };
             btnAddAffix.Click += (s, e) => AddArtifactAffixSlotAndWrite();
             grpTier.Controls.AddRange(new Control[] { lblTier, cmbArtTier, btnTier, btnAddAffix });
 
-            var grpSig = new GroupBox { Text = "🔮 本命法宝（只读：本版本新系统，先只显示状态，不改存档）", Location = new Point(12, 618), Size = new Size(700, 250) };
-            txtSigArt = new TextBox { Location = new Point(12, 22), Size = new Size(676, 218), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(250, 250, 242) };
-            grpSig.Controls.Add(txtSigArt);
-            pnlRight.Controls.AddRange(new Control[] { lblArtTitle, grpAttr, grpAffix, chkArtAllowOutOfRange, lblArtPending, chkArtClearPending, btnApply, lblNote, grpTier, grpSig });
+            var lblSigMoved = new Label { Text = "本命法宝在左侧单独的【本命法宝】页里。", Location = new Point(12, 668), AutoSize = true, ForeColor = Color.Gray };
+            pnlRight.Controls.AddRange(new Control[] { lblArtTitle, grpAttr, grpAffix, chkArtAllowOutOfRange, lblArtPending, chkArtClearPending, btnApply, lblNote, grpTier, lblSigMoved });
             tab.Controls.Add(split);
             SetArtifactEditorEnabled(false);
         }
@@ -4215,8 +5082,9 @@ namespace WorldApartSaveEditor
             {
                 numArtAttr[i].Enabled = on && i < selectedArtifactAttrCount;
                 lblArtAttr[i].Visible = numArtAttr[i].Visible = i < selectedArtifactAttrCount;
-                cmbArtAffix[i].Enabled = numArtAffix[i].Enabled = on && i < selectedArtifactAffixCount;
             }
+            for (int i = 0; i < MaxArtifactAffixes; i++)
+                cmbArtAffix[i].Enabled = numArtAffix[i].Enabled = on && i < selectedArtifactAffixCount;
         }
 
         private void UpdateAffixRangeLabel(int i)
@@ -4263,22 +5131,351 @@ namespace WorldApartSaveEditor
         //     signature_nurture_counts      {统计项: 次数}，温养两项成长按各自的统计项累计（没选之前也会记）
         //     signature_refine_unlocked / signature_refine_ids   已解锁 / 已祭炼的祭炼条目
         //     signature_change_cooldown_until_units             更换冷却（游戏时间单位，0 = 没有冷却）
-        //   成长数值由游戏按次数实时换算，存档里只有次数，所以这里不显示换算后的属性
+        //   成长数值由游戏按次数实时换算，存档里只有次数（没有单独存加了多少属性），所以改次数就是改温养进度
         private TextBox txtSigArt;
+        private readonly Dictionary<int, NumericUpDown> numSigCount = new Dictionary<int, NumericUpDown>();   // 统计项 → 次数
+        private readonly Dictionary<int, Label> lblSigStage = new Dictionary<int, Label>();
+        private readonly Dictionary<int, GroupBox> grpSigArt = new Dictionary<int, GroupBox>();             // 本命法宝 id → 分组框
+        private readonly Dictionary<int, long> sigCountsInSave = new Dictionary<int, long>();
+        // 游戏算温养次数的来源（反汇编 SignatureArtifactNurture.EffectiveCount 核对，四件法宝 8 个数值和游戏界面一致）：
+        //   1 结为同道或道侣的不同的人 = signature_nurture_bonds 名单人数（只读）
+        //   2 疏经导脉或留影          = signature_nurture_counts[2]
+        //   3 亲手击杀修士            = 成就统计 metric_progresses[63]（STAT_CULTIVATOR_KILL_COUNT）
+        //   4 偷窃或强取              = 成就统计 [79]（STAT_STEAL_SUCCESS_COUNT）+ signature_nurture_counts[4]
+        //   5 交付委托                = 成就统计 [84]（城镇委托）+ [40]（宗门任务）
+        //   6 完成不同的奇遇          = 已完成的奇遇任务数（留影录奇遇 + 窃穹会追猎各幕，去重；只读）
+        //   7 击杀妖兽                = signature_nurture_counts[7]
+        //   8 炼丹或炼器成功          = signature_nurture_counts[8] + signature_pill_success_count + signature_forge_success_count
+        // 修改器只改「可改的那一份」（下表），别的来源当固定值：界面上填的是总次数，写入时减掉固定值
+        private const int SigMetricBonds = 1, SigMetricAdventures = 6;
+        private static readonly Dictionary<int, int> SigMetricAchievement = new Dictionary<int, int> { { 3, 63 }, { 5, 84 } };   // 改这几项会改成就统计
+        private static readonly HashSet<int> SigMetricNurture = new HashSet<int> { 2, 4, 7, 8 };                                  // 改 signature_nurture_counts
+        private static bool SigMetricEditable(int metric) { return SigMetricAchievement.ContainsKey(metric) || SigMetricNurture.Contains(metric); }
+        private readonly Dictionary<int, long> sigFixedInSave = new Dictionary<int, long>();   // 统计项 → 不归修改器改的那部分
+        private ListView lvSigRefine;
+        private Label lblSigRefine;
+        private Button btnSigRefineWrite;
+        private Button btnSigWrite;
+        private bool sigLoading;
+        private const string SigOldSaveHint = "这是结丹期更新之前的存档，里面还没有温养数据。\r\n先用新版游戏读一次这个存档再存档：游戏会按你以前的记录补上初始的温养次数。之后再来这里改。";
+
+        private static IEnumerable<SigArtifactInfo> SelectableSigArtifacts()
+        {
+            return MiscDatabase.SigArtifacts.Values.Where(x => x.G1Metric > 0 && x.G2Metric > 0).OrderBy(x => x.Id);
+        }
+
+        private void BuildSigTab(TabPage tab)
+        {
+            var pnl = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
+            var lblIntro = new Label
+            {
+                Location = new Point(12, 8), Size = new Size(1180, 40), ForeColor = Color.FromArgb(45, 75, 110),
+                Text = "温养次数在选本命法宝之前就开始累计，换法宝也不清零。每项分两段：结丹期只算第一段（攒够次数加到第一段上限）；元婴期起累计次数继续往上算，攒到总次数补到总上限。\r\n" +
+                       "加成按游戏同款公式算（每段越往后每次加得越多），和游戏本命法宝界面的「当前已增加」一致。填的是游戏算的总次数，有的来源修改器不改（见每行说明）。"
+            };
+            txtSigArt = new TextBox { Location = new Point(12, 52), Size = new Size(1180, 150), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(250, 250, 242) };
+            pnl.Controls.Add(lblIntro);
+            pnl.Controls.Add(txtSigArt);
+
+            int idx = 0;
+            foreach (var a in SelectableSigArtifacts())
+            {
+                var g = new GroupBox { Text = string.Format("{0}「{1}」", a.Name, a.NurtureName), Location = new Point(12 + (idx % 2) * 596, 212 + (idx / 2) * 178), Size = new Size(584, 168) };
+                grpSigArt[a.Id] = g;
+                AddSigRow(g, 0, a.G1Metric, a.G1Desc, GameDatabase.AttrName(a.G1Attr), a.G1TotalCount);
+                AddSigRow(g, 1, a.G2Metric, a.G2Desc, GameDatabase.AttrName(a.G2Attr), a.G2TotalCount);
+                pnl.Controls.Add(g);
+                idx++;
+            }
+            int by = 212 + ((idx + 1) / 2) * 178 + 4;
+            btnSigWrite = new Button { Text = "写入温养次数（自动备份）", Location = new Point(12, by), Size = new Size(230, 38), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnSigWrite.Click += (s, e) => WriteSigCountsAndWrite();
+            var btnStage1 = new Button { Text = "八项都填到第一段满", Location = new Point(256, by), Size = new Size(170, 38), FlatStyle = FlatStyle.Flat };
+            btnStage1.Click += (s, e) => FillSigCounts(false);
+            var btnFull = new Button { Text = "八项都填到满", Location = new Point(436, by), Size = new Size(140, 38), FlatStyle = FlatStyle.Flat };
+            btnFull.Click += (s, e) => FillSigCounts(true);
+            var btnReset = new Button { Text = "恢复成存档里的值", Location = new Point(586, by), Size = new Size(160, 38), FlatStyle = FlatStyle.Flat };
+            btnReset.Click += (s, e) => RefreshSignatureArtifactUI();
+            pnl.Controls.AddRange(new Control[] { btnSigWrite, btnStage1, btnFull, btnReset });
+
+            // 祭炼：勾上 = 已获得（存档 signature_refine_ids）；要求的境界高于你现在的境界就不能勾
+            var grpRef = new GroupBox { Text = "祭炼效果（当前本命法宝）——勾上表示已获得", Location = new Point(12, by + 50), Size = new Size(1180, 290) };
+            lvSigRefine = new ListView { Location = new Point(10, 22), Size = new Size(1158, 190), View = View.Details, CheckBoxes = true, FullRowSelect = true, GridLines = true, HideSelection = false };
+            foreach (var c in new[] { new { t = "祭炼", w = 110 }, new { t = "效果", w = 480 }, new { t = "游戏里的解锁条件", w = 330 }, new { t = "需要境界", w = 80 }, new { t = "存档里", w = 120 } })
+                lvSigRefine.Columns.Add(c.t, c.w);
+            lvSigRefine.ItemCheck += (s, e) =>
+            {
+                if (sigLoading) return;
+                var r = lvSigRefine.Items[e.Index].Tag as SigRefineInfo;
+                if (r != null && e.NewValue == CheckState.Checked && r.RequiredRealm > GetPlayerRealm())
+                {
+                    e.NewValue = e.CurrentValue;
+                    lblStatus.Text = string.Format("「{0}」要{1}才能祭炼，你现在是{2}，不能解锁。", r.Name, RealmNameOf(r.RequiredRealm), RealmNameOf(GetPlayerRealm()));
+                }
+            };
+            lblSigRefine = new Label { Location = new Point(10, 218), Size = new Size(1158, 34), ForeColor = Color.FromArgb(120, 90, 40),
+                Text = "灰色的条目要更高境界（多为元婴期），游戏这个版本还到不了，所以不能勾。直接解锁不用满足游戏里的条件；取消勾选会把已获得的祭炼去掉。" };
+            btnSigRefineWrite = new Button { Text = "写入祭炼（自动备份）", Location = new Point(10, 252), Size = new Size(200, 32), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnSigRefineWrite.Click += (s, e) => WriteSigRefinesAndWrite();
+            var btnRefAll = new Button { Text = "能解锁的全部勾上", Location = new Point(220, 252), Size = new Size(160, 32), FlatStyle = FlatStyle.Flat };
+            btnRefAll.Click += (s, e) => { foreach (ListViewItem it in lvSigRefine.Items) { var r = it.Tag as SigRefineInfo; if (r != null && r.RequiredRealm <= GetPlayerRealm()) it.Checked = true; } };
+            grpRef.Controls.AddRange(new Control[] { lvSigRefine, lblSigRefine, btnSigRefineWrite, btnRefAll });
+            pnl.Controls.Add(grpRef);
+            tab.Controls.Add(pnl);
+        }
+
+        private void AddSigRow(GroupBox g, int row, int metric, string desc, string attrName, long total)
+        {
+            int y = 24 + row * 70;
+            var lbl = new Label { Text = string.Format("{0}（{1}）", desc, attrName), Location = new Point(12, y + 3), Size = new Size(400, 20) };
+            var num = new NumericUpDown { Location = new Point(420, y), Width = 90, Minimum = 0, Maximum = Math.Max(1, total), Tag = metric };
+            var lblUnit = new Label { Text = "次", Location = new Point(514, y + 3), AutoSize = true };
+            var st = new Label { Location = new Point(12, y + 26), Size = new Size(560, 38), ForeColor = Color.FromArgb(90, 90, 90) };
+            num.ValueChanged += (s, e) => { if (!sigLoading) UpdateSigStageLabel(metric); };
+            numSigCount[metric] = num;
+            lblSigStage[metric] = st;
+            g.Controls.AddRange(new Control[] { lbl, num, lblUnit, st });
+        }
+
+        // 找到统计项属于哪件本命法宝的哪一项
+        private static bool FindSigMetric(int metric, out SigArtifactInfo art, out bool first)
+        {
+            foreach (var a in SelectableSigArtifacts())
+            {
+                if (a.G1Metric == metric) { art = a; first = true; return true; }
+                if (a.G2Metric == metric) { art = a; first = false; return true; }
+            }
+            art = null; first = false; return false;
+        }
+
+        private void UpdateSigStageLabel(int metric)
+        {
+            SigArtifactInfo a; bool first;
+            NumericUpDown num; Label st;
+            if (!FindSigMetric(metric, out a, out first) || !numSigCount.TryGetValue(metric, out num) || !lblSigStage.TryGetValue(metric, out st)) return;
+            long c1 = first ? a.G1Stage1Count : a.G2Stage1Count, total = first ? a.G1TotalCount : a.G2TotalCount;
+            long b1 = first ? a.G1Stage1Bonus : a.G2Stage1Bonus, cap = first ? a.G1Cap : a.G2Cap;
+            long v = (long)num.Value;
+            int realm = GetPlayerRealm();
+            long shownCap, bonus = SigNurture.Bonus(c1, total, b1, cap, v, realm, out shownCap);
+            string now;
+            if (realm < SigNurture.CoreRealm) now = "还没到结丹期，游戏不加";
+            else if (realm < SigNurture.NascentRealm)
+                now = string.Format("+{0} / {1}{2}", bonus, shownCap, v > c1 ? string.Format("（多出的 {0} 次到元婴期才算）", v - c1) : "");
+            else now = string.Format("+{0} / {1}{2}", bonus, shownCap, v >= total ? "（已满）" : "");
+            long saved; sigCountsInSave.TryGetValue(metric, out saved);
+            long fixedPart; sigFixedInSave.TryGetValue(metric, out fixedPart);
+            string src;
+            switch (metric)
+            {
+                case SigMetricBonds: src = "按结缘 / 同道名单人数，只读"; break;
+                case SigMetricAdventures: src = "按完成的奇遇任务算，只读"; break;
+                case 3: src = "读成就统计「累计击杀修士」"; break;
+                case 4: src = string.Format("成就统计偷窃 {0} 次 + 另记，改的是另记那份", fixedPart); break;
+                case 5: src = string.Format("城镇委托（成就统计）+ 宗门任务 {0} 次，改的是城镇委托", fixedPart); break;
+                case 8: src = string.Format("另记 + 本命炼丹 / 炼器成功 {0} 次，改的是另记那份", fixedPart); break;
+                default: src = ""; break;
+            }
+            st.Text = string.Format("结丹段 {0} 次 → +{1}；元婴期累计到 {2} 次 → +{3}。现在：{4}{5}{6}", c1, b1, total, cap, now,
+                v != saved ? string.Format("　（存档里是 {0} 次，还没写入）", saved) : "", src.Length > 0 ? "　[" + src + "]" : "");
+            st.ForeColor = v != saved ? Color.FromArgb(190, 90, 20) : Color.FromArgb(90, 90, 90);
+        }
+
+        private void FillSigCounts(bool full)
+        {
+            foreach (var a in SelectableSigArtifacts())
+            {
+                SetSigNum(a.G1Metric, full ? a.G1TotalCount : a.G1Stage1Count);
+                SetSigNum(a.G2Metric, full ? a.G2TotalCount : a.G2Stage1Count);
+            }
+            lblStatus.Text = (full ? "已把能改的几项都填到满" : "已把能改的几项都填到第一段满") + "（已经更高的不降；名单人数、奇遇两项只读），点【写入温养次数】才会写进存档。";
+        }
+
+        private void SetSigNum(int metric, long target)
+        {
+            NumericUpDown n;
+            if (!numSigCount.TryGetValue(metric, out n) || !n.Enabled) return;
+            if (n.Value < target) n.Value = Math.Min(n.Maximum, target);   // 只往上填，已经更高的保留
+        }
+
+        private MsgPackNode GetAchievementProgressNode(bool create)
+        {
+            var pm = GetPlayerModelNode();
+            var ac = pm != null ? pm.GetMapValue("achievement_component") : null;
+            if (ac == null || ac.Kind != MsgPackKind.Map) return null;
+            var mp = ac.GetMapValue("metric_progresses");
+            if ((mp == null || mp.Kind != MsgPackKind.Map) && create) { mp = MsgPackNode.CreateMap(); ac.SetMapValue("metric_progresses", mp); }
+            return mp != null && mp.Kind == MsgPackKind.Map ? mp : null;
+        }
+
+        private long AchievementProgress(int id)
+        {
+            var mp = GetAchievementProgressNode(false);
+            var v = mp != null ? mp.GetMapValueByInt(id) : null;
+            return v != null ? Math.Max(0, v.AsInt64(0)) : 0;
+        }
+
+        private static long NurtureCount(MsgPackNode sa, int metric)
+        {
+            var cn = sa.GetMapValue("signature_nurture_counts");
+            var n = cn != null && cn.Kind == MsgPackKind.Map ? cn.GetMapValueByInt(metric) : null;
+            return n != null ? Math.Max(0, n.AsInt64(0)) : 0;
+        }
+
+        // 已完成的不同奇遇（游戏 CompletedAdventures：奇遇任务里 state = 3 的个数）
+        private int CompletedAdventureCount()
+        {
+            var pm = GetPlayerModelNode();
+            var qc = pm != null ? pm.GetMapValue("questComponent") : null;
+            var qs = qc != null ? qc.GetMapValue("quests") : null;
+            if (qs == null || qs.Kind != MsgPackKind.Map) return 0;
+            int n = 0;
+            foreach (var kv in qs.MapEntries)
+            {
+                if (!MiscDatabase.SigAdventureQuests.Contains(kv.Key.AsInt32(0)) || kv.Value.Kind != MsgPackKind.Map) continue;
+                var st = kv.Value.GetMapValue("state");
+                if (st != null && st.AsInt32(0) == 3) n++;
+            }
+            return n;
+        }
+
+        // 不归修改器改的那部分次数（别的来源，游戏一起加进去）
+        private long GetSigFixedCount(MsgPackNode sa, int metric)
+        {
+            switch (metric)
+            {
+                case SigMetricBonds:
+                    var b = sa.GetMapValue("signature_nurture_bonds");
+                    return b != null && b.Kind == MsgPackKind.Array && b.ArrayItems != null ? b.ArrayItems.Count : 0;
+                case SigMetricAdventures: return CompletedAdventureCount();
+                case 4: return AchievementProgress(79);
+                case 5: return AchievementProgress(40);
+                case 8:
+                    {
+                        var p = sa.GetMapValue("signature_pill_success_count"); var f = sa.GetMapValue("signature_forge_success_count");
+                        return (p != null ? Math.Max(0, p.AsInt64(0)) : 0) + (f != null ? Math.Max(0, f.AsInt64(0)) : 0);
+                    }
+                default: return 0;
+            }
+        }
+
+        // 修改器能改的那部分次数
+        private long GetSigEditableCount(MsgPackNode sa, int metric)
+        {
+            int ach;
+            if (SigMetricAchievement.TryGetValue(metric, out ach)) return AchievementProgress(ach);
+            return SigMetricNurture.Contains(metric) ? NurtureCount(sa, metric) : 0;
+        }
+
+        // 某个温养统计项游戏算出来的总次数
+        private long GetSigMetricCount(MsgPackNode sa, int metric)
+        {
+            return GetSigFixedCount(sa, metric) + GetSigEditableCount(sa, metric);
+        }
+
+        private void WriteSigCountsAndWrite()
+        {
+            if (currentSlot == null) return;
+            ReloadIfDiskChanged();
+            var pm = GetPlayerModelNode();
+            var sa = pm != null ? pm.GetMapValue("signature_artifact") : null;
+            if (sa == null || sa.Kind != MsgPackKind.Map) { MessageBox.Show(this, "这个存档里没有本命法宝数据（结丹期之前的版本）。", "提示"); return; }
+            var cn = sa.GetMapValue("signature_nurture_counts");
+            if (cn == null || cn.Kind != MsgPackKind.Map)
+            {
+                // 更新前的旧存档没有温养数据：新版游戏读档时会按历史记录补上初始次数，抢先写进去可能让游戏跳过这一步
+                MessageBox.Show(this, SigOldSaveHint, "提示");
+                return;
+            }
+            var changes = new List<string>();
+            // 改成就统计（击杀修士 / 城镇委托）之前先确认：游戏也拿它判断成就
+            var achChanges = numSigCount.Where(kv => SigMetricAchievement.ContainsKey(kv.Key) && (long)kv.Value.Value != GetSigMetricCount(sa, kv.Key)).ToList();
+            if (achChanges.Count > 0 && MessageBox.Show(this,
+                    "「亲手击杀修士」和「交付委托」这两项，游戏不是存在本命法宝里，而是直接读成就统计（累计击杀修士、累计完成城镇委托）。\n\n" +
+                    "改大的话，游戏下次检查成就时可能顺带完成对应成就（如「杀伐初起」「血债累累」「有求必应」「四方奔走」），游戏连着 Steam 时也会同步成 Steam 成就。\n\n仍然要改吗？",
+                    "会同时改成就统计", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            MsgPackNode mp = null;
+            foreach (var kv in numSigCount.OrderBy(x => x.Key))
+            {
+                if (!SigMetricEditable(kv.Key)) continue;   // 名单人数、奇遇，不能直接改
+                long old = GetSigMetricCount(sa, kv.Key);
+                if ((long)kv.Value.Value == old) continue;
+                long v = Math.Max(0, (long)kv.Value.Value - GetSigFixedCount(sa, kv.Key));   // 界面填的是总次数，存档里只改可改的那份
+                int ach;
+                if (SigMetricAchievement.TryGetValue(kv.Key, out ach))
+                {
+                    if (mp == null) mp = GetAchievementProgressNode(true);
+                    if (mp == null) { MessageBox.Show(this, "存档里没找到成就统计，改不了这一项。", "提示"); return; }
+                    var an = mp.GetMapValueByInt(ach);
+                    if (an != null) an.SetIntValue(v); else SetIntKeyValue(mp, ach, MsgPackNode.CreateInt(v));
+                    mp.MarkModified();
+                }
+                else
+                {
+                    var node = cn.GetMapValueByInt(kv.Key);
+                    if (node != null) node.SetIntValue(v);
+                    else SetIntKeyValue(cn, kv.Key, MsgPackNode.CreateInt(v));
+                }
+                SigArtifactInfo a; bool first;
+                FindSigMetric(kv.Key, out a, out first);
+                changes.Add(string.Format("{0}·{1}：{2} → {3} 次", a != null ? a.Name : "?", a != null ? (first ? a.G1Desc : a.G2Desc) : kv.Key.ToString(), old, (long)kv.Value.Value));
+            }
+            if (changes.Count == 0) { lblStatus.Text = "温养次数和存档里一样，没有要写的。"; return; }
+            cn.MarkModified();
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshSignatureArtifactUI();
+            lblStatus.Text = string.Format("✅ 已改 {0} 项温养次数，并写入 [{1}]：{2}", changes.Count, currentSlot.SlotName, string.Join("；", changes));
+        }
 
         private void RefreshSignatureArtifactUI()
         {
             if (txtSigArt == null) return;
             var pm = GetPlayerModelNode();
             var sa = pm != null ? pm.GetMapValue("signature_artifact") : null;
-            if (sa == null || sa.Kind != MsgPackKind.Map) { txtSigArt.Text = "这个存档里没有本命法宝数据（游戏版本较旧，或者还没进入结丹期）。"; return; }
+            sigCountsInSave.Clear();
+            sigFixedInSave.Clear();
+            bool editable = false;
+            if (sa != null && sa.Kind == MsgPackKind.Map)
+            {
+                var cnn = sa.GetMapValue("signature_nurture_counts");
+                if (cnn != null && cnn.Kind == MsgPackKind.Map)
+                {
+                    editable = true;
+                    foreach (var m in numSigCount.Keys) { sigFixedInSave[m] = GetSigFixedCount(sa, m); sigCountsInSave[m] = sigFixedInSave[m] + GetSigEditableCount(sa, m); }
+                }
+            }
+            sigLoading = true;
+            foreach (var kv in numSigCount)
+            {
+                long v; sigCountsInSave.TryGetValue(kv.Key, out v);
+                long fx; sigFixedInSave.TryGetValue(kv.Key, out fx);
+                kv.Value.Minimum = 0;
+                if (v > kv.Value.Maximum) kv.Value.Maximum = v;
+                if (fx > kv.Value.Maximum) kv.Value.Maximum = fx;
+                kv.Value.Value = v;
+                kv.Value.Minimum = Math.Min(fx, v);   // 别的来源的次数改不了，总数不能低于它
+                kv.Value.Enabled = editable && SigMetricEditable(kv.Key);
+            }
+            sigLoading = false;
+            foreach (var m in numSigCount.Keys) UpdateSigStageLabel(m);
+            if (btnSigWrite != null) btnSigWrite.Enabled = editable;
+            var idNode0 = sa != null && sa.Kind == MsgPackKind.Map ? sa.GetMapValue("signature_artifact_id") : null;
+            int curId = idNode0 != null && idNode0.Kind != MsgPackKind.Nil ? idNode0.AsInt32(0) : 0;
+            foreach (var kv in grpSigArt)
+            {
+                SigArtifactInfo a0; MiscDatabase.SigArtifacts.TryGetValue(kv.Key, out a0);
+                kv.Value.Text = string.Format("{0}「{1}」{2}", a0.Name, a0.NurtureName, kv.Key == curId ? "　★ 当前本命法宝" : "");
+                kv.Value.ForeColor = kv.Key == curId ? Color.FromArgb(160, 100, 20) : SystemColors.ControlText;
+            }
+            if (sa == null || sa.Kind != MsgPackKind.Map) { RefreshSigRefineList(null, new List<long>()); txtSigArt.Text = "这个存档里没有本命法宝数据（游戏版本较旧，或者还没进入结丹期）。"; return; }
+            if (!editable) { RefreshSigRefineList(null, new List<long>()); txtSigArt.Text = SigOldSaveHint; return; }
             var sb = new StringBuilder();
             var idNode = sa.GetMapValue("signature_artifact_id");
             int aid = idNode != null && idNode.Kind != MsgPackKind.Nil ? idNode.AsInt32(0) : 0;
             SigArtifactInfo cur;
             MiscDatabase.SigArtifacts.TryGetValue(aid, out cur);
             if (aid <= 0)
-                sb.AppendLine("当前本命法宝：还没选择（达到结丹期后去天雍炼器坊找樊青萝，完成支线后可从四件里选一件）");
+                sb.AppendLine("当前本命法宝：还没选择（结丹期后去天雍·炼器坊找樊青萝，接支线「炉坊异动」；中途要在天雍拍卖会（每年 12 月）拍到定魄玄晶，最后找欧冶修修从四件里选一件）");
             else
                 sb.AppendLine(string.Format("当前本命法宝：{0}（{1}）", cur != null ? cur.Name : "未知", aid));
 
@@ -4286,27 +5483,26 @@ namespace WorldApartSaveEditor
             var counts = new Dictionary<int, long>();
             var cn = sa.GetMapValue("signature_nurture_counts");
             if (cn != null && cn.Kind == MsgPackKind.Map) foreach (var kv in cn.MapEntries) counts[kv.Key.AsInt32(0)] = kv.Value.AsInt64(0);
-            Func<int, long> cnt = m => { long v; return counts.TryGetValue(m, out v) ? v : 0; };
+            Func<int, long> cnt = m => GetSigMetricCount(sa, m);
             sb.AppendLine();
             if (cur != null)
             {
-                sb.AppendLine(string.Format("温养「{0}」：", cur.NurtureName));
-                sb.AppendLine(string.Format("  · {0}（{1}，上限 +{2}）：已累计 {3} 次", cur.G1Desc, GameDatabase.AttrName(cur.G1Attr), cur.G1Cap, cnt(cur.G1Metric)));
-                sb.AppendLine(string.Format("  · {0}（{1}，上限 +{2}）：已累计 {3} 次", cur.G2Desc, GameDatabase.AttrName(cur.G2Attr), cur.G2Cap, cnt(cur.G2Metric)));
+                int realm = GetPlayerRealm();
+                long cap1, cap2;
+                long v1 = SigNurture.Bonus(cur.G1Stage1Count, cur.G1TotalCount, cur.G1Stage1Bonus, cur.G1Cap, cnt(cur.G1Metric), realm, out cap1);
+                long v2 = SigNurture.Bonus(cur.G2Stage1Count, cur.G2TotalCount, cur.G2Stage1Bonus, cur.G2Cap, cnt(cur.G2Metric), realm, out cap2);
+                sb.AppendLine(string.Format("温养「{0}」（{1}，和游戏界面「当前已增加」一致）：", cur.NurtureName, realm < SigNurture.CoreRealm ? "还没到结丹期，暂时不加" : realm < SigNurture.NascentRealm ? "结丹期只算第一段" : "元婴期，两段都算"));
+                sb.AppendLine(string.Format("  · {0}：已累计 {1} 次 → {2} +{3} / {4}", cur.G1Desc, cnt(cur.G1Metric), GameDatabase.AttrName(cur.G1Attr), v1, cap1));
+                sb.AppendLine(string.Format("  · {0}：已累计 {1} 次 → {2} +{3} / {4}", cur.G2Desc, cnt(cur.G2Metric), GameDatabase.AttrName(cur.G2Attr), v2, cap2));
             }
             else
-            {
-                sb.AppendLine("温养次数（选之前就会累计，选哪件就用哪件对应的两项）：");
-                foreach (var a in MiscDatabase.SigArtifacts.Values.Where(x => x.G1Metric > 0).OrderBy(x => x.Id))
-                    sb.AppendLine(string.Format("  · {0}「{1}」：{2} {3} 次（{4}，上限 +{5}）；{6} {7} 次（{8}，上限 +{9}）",
-                        a.Name, a.NurtureName, a.G1Desc, cnt(a.G1Metric), GameDatabase.AttrName(a.G1Attr), a.G1Cap,
-                        a.G2Desc, cnt(a.G2Metric), GameDatabase.AttrName(a.G2Attr), a.G2Cap));
-            }
+                sb.AppendLine("温养次数：四件各两项，见下方，可以直接改。");
 
             // 祭炼
             Func<string, List<long>> ids = k => { var n = sa.GetMapValue(k); var l = new List<long>(); if (n != null && n.Kind == MsgPackKind.Array) foreach (var x in n.ArrayItems) l.Add(x.AsInt64(0)); return l; };
             var unlocked = ids("signature_refine_unlocked");
             var refined = ids("signature_refine_ids");
+            RefreshSigRefineList(cur, refined);
             sb.AppendLine();
             if (cur != null)
             {
@@ -4328,6 +5524,66 @@ namespace WorldApartSaveEditor
             sb.AppendLine();
             sb.AppendLine(string.Format("更换冷却：{0}　|　温养已结缘的人数：{1}", cdv > 0 ? "冷却中（游戏规则：更换后 36 个月内不能再换）" : "没有冷却", bonds.Count));
             txtSigArt.Text = sb.ToString();
+        }
+
+        private void RefreshSigRefineList(SigArtifactInfo cur, List<long> refined)
+        {
+            if (lvSigRefine == null) return;
+            int realm = GetPlayerRealm();
+            sigLoading = true;
+            lvSigRefine.BeginUpdate();
+            lvSigRefine.Items.Clear();
+            if (cur != null)
+                foreach (var r in MiscDatabase.SigRefines.Values.Where(x => x.ArtifactId == cur.Id).OrderBy(x => x.Id))
+                {
+                    bool have = refined.Contains(r.Id);
+                    bool lockedByRealm = r.RequiredRealm > realm;
+                    var it = new ListViewItem(r.Name) { Tag = r, Checked = have };
+                    it.SubItems.Add(r.Effect.Replace("{0}", "?"));
+                    it.SubItems.Add(r.Condition);
+                    it.SubItems.Add(r.RequiredRealm > 0 ? RealmNameOf(r.RequiredRealm) : "—");
+                    it.SubItems.Add(have ? "已获得" : lockedByRealm ? "境界不够，不能解锁" : "未获得");
+                    if (lockedByRealm && !have) it.ForeColor = Color.Gray;
+                    else if (have) it.ForeColor = Color.FromArgb(22, 120, 70);
+                    lvSigRefine.Items.Add(it);
+                }
+            lvSigRefine.EndUpdate();
+            sigLoading = false;
+            lvSigRefine.Enabled = btnSigRefineWrite.Enabled = cur != null;
+            if (cur == null) lblSigRefine.Text = "还没选本命法宝：先在游戏里选好一件，这里才会列出它的祭炼。";
+        }
+
+        private void WriteSigRefinesAndWrite()
+        {
+            if (currentSlot == null) return;
+            var want = lvSigRefine.Items.Cast<ListViewItem>().Where(x => x.Checked).Select(x => (SigRefineInfo)x.Tag).ToList();
+            var shown = lvSigRefine.Items.Cast<ListViewItem>().Select(x => ((SigRefineInfo)x.Tag).Id).ToList();
+            ReloadIfDiskChanged();
+            var pm = GetPlayerModelNode();
+            var sa = pm != null ? pm.GetMapValue("signature_artifact") : null;
+            if (sa == null || sa.Kind != MsgPackKind.Map) { MessageBox.Show(this, "这个存档里没有本命法宝数据。", "提示"); return; }
+            var idNode = sa.GetMapValue("signature_artifact_id");
+            if (idNode == null || idNode.Kind == MsgPackKind.Nil || idNode.AsInt32(0) <= 0) { MessageBox.Show(this, "还没选本命法宝。", "提示"); return; }
+            int realm = GetPlayerRealm();
+            var bad = want.Where(r => r.RequiredRealm > realm).ToList();
+            if (bad.Count > 0) { MessageBox.Show(this, "这些祭炼要更高境界，不能解锁：" + string.Join("、", bad.Select(r => r.Name)), "提示"); return; }
+            var list = sa.GetMapValue("signature_refine_ids");
+            if (list == null || list.Kind != MsgPackKind.Array) { list = MsgPackNode.CreateArray(); sa.SetMapValue("signature_refine_ids", list); }
+            var have = new List<long>(); foreach (var x in list.ArrayItems) have.Add(x.AsInt64(0));
+            var add = want.Where(r => !have.Contains(r.Id)).ToList();
+            var remove = have.Where(id => shown.Contains((int)id) && !want.Any(r => r.Id == id)).ToList();
+            if (add.Count == 0 && remove.Count == 0) { lblStatus.Text = "祭炼和存档里一样，没有要写的。"; return; }
+            if (remove.Count > 0 && MessageBox.Show(this, "要去掉这些已获得的祭炼吗？\n" + string.Join("、", remove.Select(id => MiscDatabase.SigRefines[(int)id].Name)) +
+                    "\n\n（游戏里条件还满足的话，可能会再自动给回来）", "确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            list.ArrayItems.RemoveAll(x => remove.Contains(x.AsInt64(0)));
+            foreach (var r in add) { var n = MsgPackNode.CreateInt(r.Id); n.Parent = list; list.ArrayItems.Add(n); }
+            list.MarkModified();
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshSignatureArtifactUI();
+            var parts = new List<string>();
+            if (add.Count > 0) parts.Add("解锁 " + string.Join("、", add.Select(r => r.Name)));
+            if (remove.Count > 0) parts.Add("去掉 " + string.Join("、", remove.Select(id => MiscDatabase.SigRefines[(int)id].Name)));
+            lblStatus.Text = string.Format("✅ 已{0}，并写入 [{1}]。{2}", string.Join("；", parts), currentSlot.SlotName, add.Count > 0 ? "进游戏在本命法宝界面确认显示「已获得」。" : "");
         }
 
         private void RefreshArtifactList()
@@ -4405,12 +5661,12 @@ namespace WorldApartSaveEditor
             // 词条
             var affixes = m.GetMapValue("alchemy_affixes");
             selectedArtifactAffixCount = 0;
-            for (int i = 0; i < 3; i++) { cmbArtAffix[i].SelectedIndex = -1; numArtAffix[i].Value = 0; lblArtAffixRange[i].Text = ""; }
+            for (int i = 0; i < MaxArtifactAffixes; i++) { cmbArtAffix[i].SelectedIndex = -1; numArtAffix[i].Value = 0; lblArtAffixRange[i].Text = ""; }
             if (affixes != null && affixes.Kind == MsgPackKind.Array && affixes.ArrayItems != null)
             {
                 foreach (var af in affixes.ArrayItems.Where(x => x.Kind == MsgPackKind.Map).OrderBy(x => x.GetMapValue("slot_index") != null ? x.GetMapValue("slot_index").AsInt32(0) : 0))
                 {
-                    if (selectedArtifactAffixCount >= 3) break;
+                    if (selectedArtifactAffixCount >= MaxArtifactAffixes) break;
                     int i = selectedArtifactAffixCount++;
                     int cid = af.GetMapValue("config_id") != null ? af.GetMapValue("config_id").AsInt32(0) : 0;
                     AffixInfo a;
@@ -4437,7 +5693,7 @@ namespace WorldApartSaveEditor
             if (currentSlot == null || selectedArtifactUid < 0) { MessageBox.Show(this, "请先在左边选一件法宝。", "提示"); return; }
 
             // 先在界面上检查
-            var chosen = new AffixInfo[3];
+            var chosen = new AffixInfo[MaxArtifactAffixes];
             for (int i = 0; i < selectedArtifactAffixCount; i++)
             {
                 chosen[i] = cmbArtAffix[i].SelectedItem as AffixInfo;
@@ -4625,7 +5881,7 @@ namespace WorldApartSaveEditor
                 lblAttrHint.Text = PercentAttrs.Contains(id) ? "这是百分比属性：0.1 = 10%" : "";
             };
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 96 };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 184 };
             var lblMod = new Label { Text = "选中属性的本工具加成：", Location = new Point(2, 14), AutoSize = true };
             numAttrMod = new NumericUpDown { Location = new Point(160, 10), Width = 110, DecimalPlaces = 3, Increment = 1, Minimum = -99999, Maximum = 99999 };
             var btnMod = new Button { Text = "写入加成", Location = new Point(280, 7), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
@@ -4641,15 +5897,121 @@ namespace WorldApartSaveEditor
             lblEnergyInfo = new Label { Location = new Point(408, 58), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
             bottom.Controls.AddRange(new Control[] { lblMod, numAttrMod, btnMod, btnClear, lblAttrHint, lblEn, numEnergy, btnEn, lblEnergyInfo });
 
+            // 主角修为：本层修为（cultivate_exp）和储备修为（cultivate_reserve_exp）。不改境界本身，突破仍在游戏里做
+            var lblCult = new Label { Text = "本层修为：", Location = new Point(2, 102), AutoSize = true };
+            numCultExp = new NumericUpDown { Location = new Point(160, 98), Width = 110, Minimum = 0, Maximum = 99999999 };
+            lblCultMax = new Label { Location = new Point(276, 102), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
+            var lblRes = new Label { Text = "储备修为：", Location = new Point(400, 102), AutoSize = true };
+            numCultReserve = new NumericUpDown { Location = new Point(470, 98), Width = 110, Minimum = 0, Maximum = 99999999 };
+            var btnCult = new Button { Text = "写入修为", Location = new Point(590, 95), Size = new Size(100, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnCult.Click += (s, e) => SetCultivationAndWrite();
+            var btnCultFull = new Button { Text = "本层填满", Location = new Point(696, 95), Size = new Size(90, 30) };
+            btnCultFull.Click += (s, e) => { if (cultLayerExp > 0) numCultExp.Value = Math.Min(numCultExp.Maximum, cultLayerExp); };
+            lblCultInfo = new Label { Location = new Point(2, 128), AutoSize = true, ForeColor = Color.FromArgb(150, 90, 20) };
+
+            // 魂幡：当前魂数（soul_banner.current_soul_count），上限按已学的魂幡道途节点算
+            var lblSoul = new Label { Text = "魂幡灵魂数：", Location = new Point(2, 156), AutoSize = true };
+            numSoul = new NumericUpDown { Location = new Point(160, 152), Width = 110, Minimum = 0, Maximum = 9999 };
+            var btnSoul = new Button { Text = "写入魂数", Location = new Point(280, 149), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnSoul.Click += (s, e) => SetSoulCountAndWrite();
+            var btnSoulFull = new Button { Text = "填满", Location = new Point(408, 149), Size = new Size(70, 30) };
+            btnSoulFull.Click += (s, e) => { int cap = SoulBannerCap(); if (cap > 0) numSoul.Value = Math.Min(numSoul.Maximum, cap); };
+            lblSoulInfo = new Label { Location = new Point(486, 156), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
+            bottom.Controls.AddRange(new Control[] { lblCult, numCultExp, lblCultMax, lblRes, numCultReserve, btnCult, btnCultFull, lblCultInfo, lblSoul, numSoul, btnSoul, btnSoulFull, lblSoulInfo });
+
             pnl.Controls.Add(lvAttrs);
             pnl.Controls.Add(bottom);
             pnl.Controls.Add(top);
             tab.Controls.Add(pnl);
         }
 
+        // ---------------- 主角修为 / 魂幡 ----------------
+        private NumericUpDown numCultExp, numCultReserve, numSoul;
+        private Label lblCultMax, lblCultInfo, lblSoulInfo;
+        private long cultLayerExp = 0;   // 当前层要的修为
+
+        private void RefreshCultivationUI()
+        {
+            if (numCultExp == null) return;
+            var c = GetCombatNode();
+            int layer = c != null && c.GetMapValue("cultivate_layer_id") != null ? c.GetMapValue("cultivate_layer_id").AsInt32(0) : 0;
+            var li = MiscDatabase.Layers.FirstOrDefault(x => x.Id == layer);
+            long exp = c != null && c.GetMapValue("cultivate_exp") != null ? c.GetMapValue("cultivate_exp").AsInt64(0) : 0;
+            var rn = c != null ? c.GetMapValue("cultivate_reserve_exp") : null;
+            long res = rn != null ? rn.AsInt64(0) : 0;
+            cultLayerExp = li != null ? li.PlayerExp : 0;
+            numCultExp.Value = Math.Max(0, Math.Min(numCultExp.Maximum, exp));
+            numCultReserve.Value = Math.Max(0, Math.Min(numCultReserve.Maximum, res));
+            numCultReserve.Enabled = rn != null;
+            lblCultMax.Text = cultLayerExp > 0 ? "/ " + cultLayerExp.ToString("N0") : "";
+            bool blocked = c != null && c.GetMapValue("realm_breakthrough_blocked") != null && c.GetMapValue("realm_breakthrough_blocked").AsBool(false);
+            string next = "";
+            var nl = li != null ? MiscDatabase.Layers.Where(x => x.Id > li.Id).OrderBy(x => x.Id).FirstOrDefault() : null;
+            if (nl != null && nl.Realm != li.Realm && (!nl.IsOpen || blocked)) next = "下一个大境界【" + RealmNameOf(nl.Realm) + "】游戏还没开放，修为满了也突破不了。";
+            lblCultInfo.Text = c == null ? "" : string.Format("当前 {0}。只改修为数值，突破还在游戏里做。{1}",
+                li != null ? li.Name : "第 " + layer + " 层", next);
+
+            var sb = GetPlayerModelNode() != null ? GetPlayerModelNode().GetMapValue("soul_banner") : null;
+            bool hasSoul = sb != null && sb.Kind == MsgPackKind.Map;
+            int cap = SoulBannerCap();
+            numSoul.Enabled = hasSoul && cap > 0;
+            numSoul.Value = hasSoul && sb.GetMapValue("current_soul_count") != null ? Math.Max(0, Math.Min(numSoul.Maximum, sb.GetMapValue("current_soul_count").AsInt64(0))) : 0;
+            lblSoulInfo.Text = !hasSoul ? "存档里没有魂幡数据。" : cap <= 0 ? "还没学道途【魂幡初祭】，没有魂幡。" : "魂幡容量 " + cap + "（按已学的魂幡道途节点算）";
+        }
+
+        // 魂幡容量 = 已学道途节点里的基础容量 + 追加容量；没学魂幡节点时为 0
+        private int SoulBannerCap()
+        {
+            var pm = GetPlayerModelNode();
+            var tp = pm != null ? pm.GetMapValue("talent_path") : null;
+            var learned = tp != null ? tp.GetMapValue("talent_path_learned_nodes") : null;
+            if (learned == null || learned.Kind != MsgPackKind.Array) return 0;
+            int cap = 0;
+            foreach (var x in learned.ArrayItems) { int v; if (MiscDatabase.SoulCapNodes.TryGetValue(x.AsInt32(0), out v)) cap += v; }
+            return cap;
+        }
+
+        private void SetCultivationAndWrite()
+        {
+            if (currentSlot == null) return;
+            long exp = (long)numCultExp.Value, res = (long)numCultReserve.Value;
+            if (cultLayerExp > 0 && exp > cultLayerExp &&
+                MessageBox.Show(this, string.Format("本层修为填了 {0:N0}，超过这一层要的 {1:N0}。\n游戏一般只会存到满，多出来的可能被截掉。\n\n还是要写入吗？", exp, cultLayerExp),
+                    "修为超过本层", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            ReloadIfDiskChanged();
+            var c = GetCombatNode();
+            var en = c != null ? c.GetMapValue("cultivate_exp") : null;
+            if (en == null) { MessageBox.Show(this, "存档里没找到修为数据。", "错误"); return; }
+            if (en.AsInt64(-1) != exp) en.SetIntValue(exp);
+            var rn = c.GetMapValue("cultivate_reserve_exp");
+            if (rn != null && rn.AsInt64(-1) != res) rn.SetIntValue(res);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            lblStatus.Text = string.Format("✅ 已把本层修为改为 {0:N0}{1}，并写入 [{2}]。", exp, rn != null ? "、储备修为 " + res.ToString("N0") : "", currentSlot.SlotName);
+        }
+
+        private void SetSoulCountAndWrite()
+        {
+            if (currentSlot == null) return;
+            long v = (long)numSoul.Value;
+            int cap = SoulBannerCap();
+            if (cap > 0 && v > cap &&
+                MessageBox.Show(this, string.Format("填了 {0}，超过魂幡容量 {1}。游戏读档后可能会截到 {1}。\n\n还是要写入吗？", v, cap), "超过容量", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            ReloadIfDiskChanged();
+            var pm = GetPlayerModelNode();
+            var sb = pm != null ? pm.GetMapValue("soul_banner") : null;
+            var n = sb != null && sb.Kind == MsgPackKind.Map ? sb.GetMapValue("current_soul_count") : null;
+            if (n == null) { MessageBox.Show(this, "存档里没找到魂幡数据。", "错误"); return; }
+            if (n.AsInt64(-1) != v) n.SetIntValue(v);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            lblStatus.Text = string.Format("✅ 已把魂幡灵魂数改为 {0}，并写入 [{1}]。", v, currentSlot.SlotName);
+        }
+
         private void RefreshAttrTab()
         {
             if (lvAttrs == null) return;
+            RefreshCultivationUI();
             int keep = lvAttrs.SelectedItems.Count > 0 ? (int)lvAttrs.SelectedItems[0].Tag : -1;
             lvAttrs.BeginUpdate();
             lvAttrs.Items.Clear();
@@ -4886,10 +6248,10 @@ namespace WorldApartSaveEditor
 
             var lblNote = new Label
             {
-                Location = new Point(8, 118), Size = new Size(440, 60), ForeColor = Color.FromArgb(120, 90, 40),
+                Location = new Point(8, 116), Size = new Size(440, 24), ForeColor = Color.FromArgb(120, 90, 40),
                 Text = "炼丹等级、丹炉、炼丹天赋、丹方图鉴和炼器，在左侧【炼丹 / 炼器】页。"
             };
-            pnlR.Controls.AddRange(new Control[] { grpFog, lblNote, BuildDifficultyGroup() });
+            pnlR.Controls.AddRange(new Control[] { grpFog, lblNote, BuildDifficultyGroup(), BuildAvatarGroup() });
             tab.Controls.Add(split);
         }
 
@@ -4963,6 +6325,7 @@ namespace WorldApartSaveEditor
             if (fi != null) cmbFurnace.SelectedItem = fi;
             lblPillInfo.Text = string.Format("当前：{0} 级（经验 {1}），已解锁丹炉 {2} 个。", lv, exp, fu);
             RefreshForgeUI();
+            RefreshAvatarUI();
         }
 
         private void SetSelectedRepAndWrite()
@@ -5146,8 +6509,164 @@ namespace WorldApartSaveEditor
             var btnAll = new Button { Text = "学会全部未学的", Location = new Point(150, 8), Size = new Size(140, 30) };
             btnAll.Click += (s, e) => LearnAndWrite(true);
             bottom.Controls.AddRange(new Control[] { btnLearn, btnAll });
-            pnl.Controls.Add(lvLearn); pnl.Controls.Add(bottom); pnl.Controls.Add(top);
+
+            // 辅助功法：同道的共鸣技能（没有秘籍，游戏里靠和同道共鸣获得）
+            var grpSup = new GroupBox { Text = "辅助功法（同道共鸣技能，没有秘籍）", Dock = DockStyle.Bottom, Height = 300, Padding = new Padding(8) };
+            lvSupport = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
+            foreach (var col in new[] { "辅助功法", "阶", "五行", "同道", "同道境界", "状态", "共鸣境界" }) lvSupport.Columns.Add(col, col == "辅助功法" ? 110 : col == "共鸣境界" || col == "同道境界" || col == "阶" ? 100 : 60);
+            lvSupport.SelectedIndexChanged += (s, e) => ShowSupportDesc();
+            txtSupportDesc = new TextBox { Dock = DockStyle.Right, Width = 380, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246) };
+            var supBtns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(0, 6, 0, 0) };
+            var btnSupLearn = new Button { Text = "学会选中的", Size = new Size(110, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnSupLearn.Click += (s, e) => LearnSupportAndWrite(false);
+            var btnSupAll = new Button { Text = "学会全部", Size = new Size(90, 30) };
+            btnSupAll.Click += (s, e) => LearnSupportAndWrite(true);
+            var lblRes = new Label { Text = "　选中的共鸣境界改为：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
+            cmbSupportRealm = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
+            cmbSupportRealm.Items.AddRange(new object[] { "跟同道境界一致", "炼气（无共鸣加成）", "筑基", "结丹" });
+            cmbSupportRealm.SelectedIndex = 0;
+            var btnSupRealm = new Button { Text = "写入共鸣境界", Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnSupRealm.Click += (s, e) => SetSupportRealmAndWrite();
+            supBtns.Controls.AddRange(new Control[] { btnSupLearn, btnSupAll, lblRes, cmbSupportRealm, btnSupRealm });
+            grpSup.Controls.Add(lvSupport); grpSup.Controls.Add(txtSupportDesc); grpSup.Controls.Add(supBtns);
+
+            pnl.Controls.Add(lvLearn); pnl.Controls.Add(bottom); pnl.Controls.Add(grpSup); pnl.Controls.Add(top);
             tab.Controls.Add(pnl);
+        }
+
+        // ---------------- 辅助功法 / 共鸣 ----------------
+        //   combat.learned_support_skills  {技能id: 1}
+        //   combat.resonance_skill_realms  {技能id: 共鸣境界}：等于对应同道的大境界（2 筑基解锁筑基共鸣，3 结丹再解锁结丹共鸣）
+        //   combat.ever_obtained_resonance_skill = true
+        private ListView lvSupport;
+        private TextBox txtSupportDesc;
+        private ComboBox cmbSupportRealm;
+        private const int MaxResonanceRealm = 3;   // 共鸣加成只有筑基、结丹两段
+
+        private int ResonanceRealmFor(SupportSkillInfo sk)
+        {
+            int r = GetNpcRealm(sk.NpcId);
+            return Math.Max(1, Math.Min(MaxResonanceRealm, r));
+        }
+
+        private void RefreshSupportList()
+        {
+            if (lvSupport == null) return;
+            var keep = new HashSet<int>(lvSupport.SelectedItems.Cast<ListViewItem>().Select(x => (int)x.Tag));
+            var c = GetCombatNode();
+            var learned = c != null ? c.GetMapValue("learned_support_skills") : null;
+            var realms = c != null ? c.GetMapValue("resonance_skill_realms") : null;
+            int playerRealm = GetPlayerRealm();
+            lvSupport.BeginUpdate();
+            lvSupport.Items.Clear();
+            foreach (var sk in MiscDatabase.SupportSkills.OrderBy(x => x.Tier).ThenBy(x => x.Id))
+            {
+                bool has = learned != null && learned.Kind == MsgPackKind.Map && learned.GetMapValueByInt(sk.Id) != null;
+                var rn = realms != null && realms.Kind == MsgPackKind.Map ? realms.GetMapValueByInt(sk.Id) : null;
+                int npcRealm = GetNpcRealm(sk.NpcId);
+                var it = new ListViewItem(sk.Name) { Tag = sk.Id };
+                it.SubItems.Add(RealmShort(sk.Tier));
+                it.SubItems.Add(PillDatabase.ElementName(sk.Element));
+                it.SubItems.Add(NpcName(sk.NpcId));
+                it.SubItems.Add(npcRealm > 0 ? RealmNameOf(npcRealm) : "不在存档里");
+                it.SubItems.Add(has ? "已学" : "未学");
+                // 存档里没有这一门的记录时，游戏按同道当前的境界算（用户在游戏里核对过：桐雪剑意没记录，游戏显示筑基期）
+                int autoRealm = Math.Max(1, Math.Min(MaxResonanceRealm, npcRealm));
+                it.SubItems.Add(!has ? "" : rn == null ? (npcRealm > 0 ? RealmNameOf(autoRealm) + "·自动" : "按同道境界") : RealmNameOf(rn.AsInt32(0)));
+                if (!has) it.ForeColor = Color.Gray;
+                else if (rn != null && rn.AsInt32(0) < Math.Min(MaxResonanceRealm, npcRealm)) it.BackColor = Color.FromArgb(255, 243, 220);
+                if (sk.Tier > playerRealm && playerRealm > 0) it.SubItems[1].Text += "（高于你）";
+                if (keep.Contains(sk.Id)) it.Selected = true;
+                lvSupport.Items.Add(it);
+            }
+            lvSupport.EndUpdate();
+            ShowSupportDesc();
+        }
+
+        private void ShowSupportDesc()
+        {
+            if (txtSupportDesc == null) return;
+            if (lvSupport.SelectedItems.Count == 0)
+            {
+                txtSupportDesc.Text = "在左边选一门辅助功法查看说明。\r\n\r\n共鸣境界等于对应同道的大境界：同道到筑基解锁筑基共鸣，到结丹再解锁结丹共鸣。同道突破后游戏会自己升级；标橙色的是共鸣境界比同道境界低的。\r\n\r\n标「·自动」的是存档里没有单独记录，游戏直接按同道现在的境界算，不用改。";
+                return;
+            }
+            var sk = MiscDatabase.SupportSkills.FirstOrDefault(x => x.Id == (int)lvSupport.SelectedItems[0].Tag);
+            if (sk == null) return;
+            var sb = new StringBuilder();
+            sb.AppendLine(string.Format("【{0}】{1}阶 · {2} · 同道：{3}", sk.Name, RealmShort(sk.Tier), PillDatabase.ElementName(sk.Element), NpcName(sk.NpcId)));
+            sb.AppendLine(sk.Desc);
+            foreach (var r in MiscDatabase.Resonances.Where(x => x.NpcId == sk.NpcId).OrderBy(x => x.UnlockLayer))
+            {
+                var li = MiscDatabase.Layers.FirstOrDefault(x => x.Id == r.UnlockLayer);
+                sb.AppendLine();
+                sb.AppendLine(string.Format("◆ {0}（同道到{1}）：{2}", r.Name, li != null ? RealmNameOf(li.Realm) : "第 " + r.UnlockLayer + " 层", r.Desc));
+            }
+            txtSupportDesc.Text = sb.ToString().Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
+        }
+
+        private void LearnSupportAndWrite(bool all)
+        {
+            if (currentSlot == null || lvSupport == null) return;
+            var ids = (all ? lvSupport.Items.Cast<ListViewItem>() : lvSupport.SelectedItems.Cast<ListViewItem>())
+                .Where(x => x.SubItems[5].Text == "未学").Select(x => (int)x.Tag).ToList();
+            if (ids.Count == 0) { MessageBox.Show(this, all ? "辅助功法已经全部学会了。" : "请先选中未学的辅助功法。", "提示"); return; }
+            var skills = ids.Select(id => MiscDatabase.SupportSkills.First(x => x.Id == id)).ToList();
+            int playerRealm = GetPlayerRealm();
+            var high = skills.Where(x => x.Tier > playerRealm).Select(x => x.Name + "（" + RealmShort(x.Tier) + "阶）").ToList();
+            var lines = skills.Select(x => string.Format("• {0}（同道 {1}，共鸣境界设为 {2}）", x.Name, NpcName(x.NpcId), RealmNameOf(ResonanceRealmFor(x)))).ToList();
+            string msg = "要学会这些辅助功法：\n" + string.Join("\n", lines) +
+                (high.Count > 0 ? "\n\n注意：" + string.Join("、", high) + " 比你现在的境界高，游戏里可能要到那个境界才能装备。" : "") +
+                "\n\n游戏里辅助功法是靠和同道共鸣获得的，这里直接记为已学，不会触发共鸣剧情。\n（写入前会自动备份）\n\n确定要写入吗？";
+            if (MessageBox.Show(this, msg, "学会辅助功法", MessageBoxButtons.YesNo, high.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+            ReloadIfDiskChanged();
+            var c = GetCombatNode();
+            if (c == null) return;
+            var learned = c.GetMapValue("learned_support_skills");
+            if (learned == null || learned.Kind != MsgPackKind.Map) { MessageBox.Show(this, "存档里没找到辅助功法数据（可能是很早的版本）。", "错误"); return; }
+            var realms = c.GetMapValue("resonance_skill_realms");
+            if (realms == null || realms.Kind != MsgPackKind.Map) { realms = MsgPackNode.CreateMap(); c.SetMapValue("resonance_skill_realms", realms); }
+            int n = 0;
+            foreach (var sk in skills)
+            {
+                if (learned.GetMapValueByInt(sk.Id) == null) { SetIntKeyValue(learned, sk.Id, MsgPackNode.CreateInt(1)); n++; }
+                if (realms.GetMapValueByInt(sk.Id) == null) SetIntKeyValue(realms, sk.Id, MsgPackNode.CreateInt(ResonanceRealmFor(sk)));
+            }
+            var ever = c.GetMapValue("ever_obtained_resonance_skill");
+            if (ever == null || !ever.AsBool(false)) c.SetMapValue("ever_obtained_resonance_skill", MsgPackNode.CreateBool(true));
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            lblStatus.Text = string.Format("✅ 新学会辅助功法 {0} 门（{1}），并写入 [{2}]。", n, string.Join("、", skills.Select(x => x.Name)), currentSlot.SlotName);
+        }
+
+        private void SetSupportRealmAndWrite()
+        {
+            if (currentSlot == null || lvSupport == null) return;
+            var ids = lvSupport.SelectedItems.Cast<ListViewItem>().Where(x => x.SubItems[5].Text == "已学").Select(x => (int)x.Tag).ToList();
+            if (ids.Count == 0) { MessageBox.Show(this, "请先选中已学的辅助功法（没学的先点【学会选中的】）。", "提示"); return; }
+            int mode = cmbSupportRealm.SelectedIndex;   // 0 跟同道一致，1 炼气，2 筑基，3 结丹
+            var skills = ids.Select(id => MiscDatabase.SupportSkills.First(x => x.Id == id)).ToList();
+            var above = skills.Where(x => mode > 0 && mode > Math.Max(1, GetNpcRealm(x.NpcId))).Select(x => x.Name + "（" + NpcName(x.NpcId) + " 是" + RealmNameOf(GetNpcRealm(x.NpcId)) + "）").ToList();
+            if (above.Count > 0 && MessageBox.Show(this, "这些共鸣境界会比同道本人的境界高：\n• " + string.Join("\n• ", above) +
+                    "\n\n游戏有可能在读档或同道变化时按同道境界重算。确定还要写入吗？", "高于同道境界", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            ReloadIfDiskChanged();
+            var c = GetCombatNode();
+            var realms = c != null ? c.GetMapValue("resonance_skill_realms") : null;
+            if (c == null) return;
+            if (realms == null || realms.Kind != MsgPackKind.Map) { realms = MsgPackNode.CreateMap(); c.SetMapValue("resonance_skill_realms", realms); }
+            var done = new List<string>();
+            foreach (var sk in skills)
+            {
+                int v = mode == 0 ? ResonanceRealmFor(sk) : mode;
+                var cur = realms.GetMapValueByInt(sk.Id);
+                if (cur != null && cur.AsInt32(0) == v) continue;
+                SetIntKeyValue(realms, sk.Id, MsgPackNode.CreateInt(v));
+                done.Add(sk.Name + "→" + RealmNameOf(v));
+            }
+            if (done.Count == 0) { lblStatus.Text = "共鸣境界没有变化，没有写入。"; return; }
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            lblStatus.Text = string.Format("✅ 已改共鸣境界：{0}，并写入 [{1}]。", string.Join("、", done), currentSlot.SlotName);
         }
 
         private HashSet<long> GetLearnedSkillIds()
@@ -5171,6 +6690,7 @@ namespace WorldApartSaveEditor
         private void RefreshLearnTab()
         {
             if (lvLearn == null) return;
+            RefreshSupportList();
             var ls = GetLearnedSkillIds(); var lp = GetLearnedPassiveIds();
             lvLearn.BeginUpdate();
             lvLearn.Items.Clear();
@@ -5299,6 +6819,30 @@ namespace WorldApartSaveEditor
             if (!saveNpcMap.TryGetValue(npcId, out npc)) return -1;
             var ws = npc.GetMapValue("worldStatus");
             return ws != null ? ws.AsInt32(0) : 0;
+        }
+
+        // NPC 现在在哪：npcs[..].currentSpaceUuid → 根节点 spaces[uuid].spaceId → 场景路径。
+        // 存档里没有这个人（还没遇到）时，用开局位置（tbinitialspacenpc）。
+        private string GetNpcLocationText(int npcId, int initSpaceId)
+        {
+            MsgPackNode npc;
+            if (saveNpcMap.TryGetValue(npcId, out npc))
+            {
+                string where = null;
+                var su = npc.GetMapValue("currentSpaceUuid");
+                var spaces = rootNode != null ? rootNode.GetMapValue("spaces") : null;
+                if (su != null && su.Kind == MsgPackKind.String && spaces != null)
+                {
+                    var sp = spaces.GetMapValue(su.AsString());
+                    var sid = sp != null ? sp.GetMapValue("spaceId") : null;
+                    if (sid != null) where = MiscDatabase.SpacePath(sid.AsInt64(0)) ?? ("场景 " + sid.AsInt64(0));
+                }
+                if (GetNpcWorldStatus(npcId) == NpcWorldStatusDead)
+                    return "✖ 已死亡｜" + (where ?? "位置未知") + "（先复活）";
+                if (where != null) return where;
+            }
+            string init = initSpaceId > 0 ? MiscDatabase.SpacePath(initSpaceId) : null;
+            return init != null ? init + "（开局位置）" : "—";
         }
 
         private static string NpcRelationTypeName(long t)
@@ -5525,6 +7069,18 @@ namespace WorldApartSaveEditor
             lblStatus.Text = string.Format("✅ 已把法宝改为 {0}（主属性按炼制原型重设，评分 {1}），并写入 [{2}]。", TierNames[tier], newScore, currentSlot.SlotName);
         }
 
+        // 法宝所属境界：看已有词条的配置 id（1xxxx 炼气 / 2xxxx 筑基 / 3xxxx 结丹 / 4xxxx 元婴），取不到返回 0
+        private static int ArtifactAffixRealm(List<MsgPackNode> affixes)
+        {
+            int realm = 0;
+            foreach (var af in affixes)
+            {
+                int cid = af.GetMapValue("config_id") != null ? af.GetMapValue("config_id").AsInt32(0) : 0;
+                if (cid >= 10000 && cid < 100000) realm = Math.Max(realm, cid / 10000);
+            }
+            return realm;
+        }
+
         private void AddArtifactAffixSlotAndWrite()
         {
             if (currentSlot == null || selectedArtifactUid < 0) { MessageBox.Show(this, "请先在左边选一件法宝。", "提示"); return; }
@@ -5539,7 +7095,12 @@ namespace WorldApartSaveEditor
             var affixes = m.GetMapValue("alchemy_affixes");
             if (affixes == null || affixes.Kind != MsgPackKind.Array) { affixes = MsgPackNode.CreateArray(); m.SetMapValue("alchemy_affixes", affixes); }
             var existing = affixes.ArrayItems.Where(x => x.Kind == MsgPackKind.Map).ToList();
-            if (existing.Count >= 3) { MessageBox.Show(this, "法宝最多 3 条词条（游戏里没见过超过 3 条的）。", "提示"); return; }
+            int realm = ArtifactAffixRealm(existing);
+            int cap = realm >= 1 ? Math.Min(MaxArtifactAffixes, realm + 1) : MaxArtifactAffixes;
+            if (existing.Count >= MaxArtifactAffixes) { MessageBox.Show(this, string.Format("法宝最多 {0} 条词条（游戏里炼气 2 / 筑基 3 / 结丹 4 条）。", MaxArtifactAffixes), "提示"); return; }
+            if (existing.Count >= cap && MessageBox.Show(this,
+                    string.Format("这件是{0}法宝，游戏里{0}法宝正常最多 {1} 条词条（炼气 2 / 筑基 3 / 结丹 4）。\n\n再加一条超过了游戏正常数量，游戏可能不显示或不生效。仍然要加吗？", RealmNameOf(realm), cap),
+                    "超过正常条数", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             int nextSlot = existing.Count == 0 ? 0 : existing.Max(x => x.GetMapValue("slot_index") != null ? x.GetMapValue("slot_index").AsInt32(0) : 0) + 1;
             // 默认用这件法宝第一条词条的同一种（没有就用筑基·紫·暴击率），数值取该词条最小值，之后可以在上面改
             int cid = existing.Count > 0 && existing[0].GetMapValue("config_id") != null ? existing[0].GetMapValue("config_id").AsInt32(20023) : 20023;
@@ -5575,6 +7136,7 @@ namespace WorldApartSaveEditor
         private Label lblCompSummary;
         private ComboBox cmbHouseRoom;
         private static readonly string[] HouseRoomNames = { "隐月楼", "映雪阁", "听雨楼", "栖霞院", "采薇居" };
+        private const string BondVideoFilter = "有专属结缘动画的女角色";
 
         private Button MkBtn(string text, int x, int y, int w, bool primary = false)
         {
@@ -5588,15 +7150,15 @@ namespace WorldApartSaveEditor
             var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
             var top = new Panel { Dock = DockStyle.Top, Height = 36 };
             var lblF = new Label { Text = "显示：", Location = new Point(2, 9), AutoSize = true };
-            cmbRelFilter = new ComboBox { Location = new Point(48, 5), Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRelFilter.Items.AddRange(new object[] { "同道", "道侣（结缘）", "洞府住客", "师徒", "好友", "全部有关系的人", "可结同道的人（好感≥100）" });
+            cmbRelFilter = new ComboBox { Location = new Point(48, 5), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
+            cmbRelFilter.Items.AddRange(new object[] { "同道", "道侣（结缘）", "洞府住客", "师徒", "好友", "全部有关系的人", "可结同道的人（好感≥100）", BondVideoFilter });
             cmbRelFilter.SelectedIndex = 0;
             cmbRelFilter.SelectedIndexChanged += (s, e) => RefreshCompanionList();
-            lblCompSummary = new Label { Location = new Point(212, 9), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110), Font = new Font(Font, FontStyle.Bold) };
+            lblCompSummary = new Label { Location = new Point(262, 9), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110), Font = new Font(Font, FontStyle.Bold) };
             top.Controls.AddRange(new Control[] { lblF, cmbRelFilter, lblCompSummary });
 
             lvCompanions = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "姓名", w = 80 }, new { t = "称号", w = 100 }, new { t = "关系", w = 230 }, new { t = "好感", w = 50 }, new { t = "境界", w = 105 }, new { t = "当前天赋（✔=已解锁）", w = 360 }, new { t = "ID", w = 70 } })
+            foreach (var c in new[] { new { t = "姓名", w = 80 }, new { t = "称号", w = 100 }, new { t = "关系", w = 230 }, new { t = "好感", w = 50 }, new { t = "境界", w = 105 }, new { t = "结缘动画", w = 200 }, new { t = "位置（去哪找她）", w = 230 }, new { t = "当前天赋（✔=已解锁）", w = 360 }, new { t = "ID", w = 70 } })
                 lvCompanions.Columns.Add(c.t, c.w);
             lvCompanions.SelectedIndexChanged += (s, e) =>
             {
@@ -5722,6 +7284,12 @@ namespace WorldApartSaveEditor
                 case "好友": ids = friends; break;
                 case "全部有关系的人": ids = allies.Concat(spouses).Concat(housing.Keys).Concat(disciples).Concat(friends).Concat(master > 0 ? new[] { master } : new long[0]).Distinct(); break;
                 case "可结同道的人（好感≥100）": ids = saveNpcMap.Keys.Where(id => GetNpcSaveIntimacy(id) >= 100 && !allies.Contains(id)).Select(id => (long)id).OrderByDescending(id => GetNpcSaveIntimacy((int)id)); break;
+                case BondVideoFilter:
+                    // 还没结缘的排前面（好感高的在前），已结缘的放后面，存档里还没有的放最后
+                    ids = MiscDatabase.BondVideos.Select(b => (long)b.NpcId)
+                        .OrderBy(id => !saveNpcMap.ContainsKey((int)id) ? 2 : (spouses.Contains(id) || id == main) ? 1 : 0)
+                        .ThenByDescending(id => saveNpcMap.ContainsKey((int)id) ? GetNpcSaveIntimacy((int)id) : -99999).ToList();
+                    break;
                 default: ids = allies; break;
             }
 
@@ -5742,6 +7310,9 @@ namespace WorldApartSaveEditor
                 if (id == master) tags.Add("师父");
                 if (disciples.Contains(id)) tags.Add("徒弟");
                 if (friends.Contains(id)) tags.Add("好友");
+                bool inSave = saveNpcMap.ContainsKey(nid);
+                if (!inSave) tags.Add("存档里还没有（还没遇到）");
+                var bv = MiscDatabase.BondVideoOf(nid);
 
                 string realm = "—";
                 MsgPackNode npc;
@@ -5756,9 +7327,18 @@ namespace WorldApartSaveEditor
                 lvi.SubItems.Add(tags.Count > 0 ? string.Join(" · ", tags) : "—");
                 lvi.SubItems.Add(saveNpcMap.ContainsKey(nid) ? GetNpcSaveIntimacy(nid).ToString() : "—");
                 lvi.SubItems.Add(realm);
+                lvi.SubItems.Add(bv == null ? "" : "★ " + bv.Title + (string.IsNullOrEmpty(bv.Extra) ? "" : "（" + bv.Extra + "）"));
+                lvi.SubItems.Add(GetNpcLocationText(nid, bv != null ? bv.InitSpaceId : 0));
                 lvi.SubItems.Add(GetNpcSaveTalentsSummary(nid));
                 lvi.SubItems.Add(nid.ToString());
                 if (allies.Contains(id)) lvi.Font = new Font(lvCompanions.Font, FontStyle.Bold);
+                if (filter == BondVideoFilter)
+                {
+                    if (!inSave) lvi.ForeColor = Color.Gray;
+                    else if (spouses.Contains(id) || id == main) lvi.ForeColor = Color.FromArgb(180, 60, 110);
+                    else if (GetNpcWorldStatus(nid) == NpcWorldStatusDead) lvi.ForeColor = Color.FromArgb(170, 40, 40);
+                    else if (GetNpcSaveIntimacy(nid) >= MaxIntimacy) lvi.ForeColor = Color.FromArgb(30, 130, 60);
+                }
                 lvCompanions.Items.Add(lvi);
                 if (nid == keep) lvi.Selected = true;
             }
@@ -5780,6 +7360,16 @@ namespace WorldApartSaveEditor
             int cap = GetDaoAllyCapacity();
             lblCompSummary.Text = string.Format("同道 {0}/{1}　|　道侣 {2} 人（主道侣：{3}）　|　洞府 {4}/5　|　师父：{5}　|　徒弟 {6} 人",
                 allies.Count, cap > 0 ? cap.ToString() : "?", spouses.Count, mc != null ? mc.Name : "无", housing.Count, ms != null ? ms.Name : "无", disciples.Count);
+            if (filter == BondVideoFilter)
+            {
+                var bl = MiscDatabase.BondVideos.Select(b => (long)b.NpcId).ToList();
+                int done = bl.Count(id => spouses.Contains(id) || id == main);
+                int ready = bl.Count(id => saveNpcMap.ContainsKey((int)id) && !(spouses.Contains(id) || id == main) && GetNpcSaveIntimacy((int)id) >= MaxIntimacy);
+                int unmet = bl.Count(id => !saveNpcMap.ContainsKey((int)id));
+                int dead = bl.Count(id => !(spouses.Contains(id) || id == main) && GetNpcWorldStatus((int)id) == NpcWorldStatusDead);
+                lblCompSummary.Text = string.Format("共 {0} 人｜已结缘 {1}（粉）｜好感满、可去结缘 {2}（绿）｜已死亡 {5}（红，先到 NPC 页复活）｜没遇到 {3}（灰）｜好感写到 {4} 后按「位置」去找她结缘",
+                    bl.Count, done, ready, unmet, MaxIntimacy, dead);
+            }
         }
 
         private int SelectedCompanionId()
@@ -5871,8 +7461,11 @@ namespace WorldApartSaveEditor
             if (add)
             {
                 if (ids.Contains(nid)) { lblStatus.Text = name + " 已经是道侣了。"; return; }
-                if (MessageBox.Show(this, string.Format("确定和【{0}】结缘（加为道侣）吗？\n\n注意：游戏里结缘会播放结缘剧情、留下结缘影像等。用编辑器直接加只会改关系名单，没有这些剧情和影像{1}。",
-                        name, cfg != null && !cfg.CanBeDaoCompanion ? "；而且游戏设定里这个人不能结缘" : ""), "确认结缘", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                var bv = MiscDatabase.BondVideoOf(nid);
+                if (MessageBox.Show(this, string.Format("确定和【{0}】结缘（加为道侣）吗？\n\n注意：游戏里结缘会播放结缘剧情、留下结缘影像等。用编辑器直接加只会改关系名单，没有这些剧情和影像{1}。{2}",
+                        name, cfg != null && !cfg.CanBeDaoCompanion ? "；而且游戏设定里这个人不能结缘" : "",
+                        bv != null ? string.Format("\n\n★ {0}有专属结缘动画「{1}」。直接在这里结缘就看不到了；想看的话点「否」，只把好感写到 {2}，再进游戏对她用【结缘】。", name, bv.Title, MaxIntimacy) : ""),
+                        "确认结缘", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 var n = MsgPackNode.CreateInt(nid); n.Parent = list; list.ArrayItems.Add(n); list.MarkModified();
                 var mn = rel.GetMapValue("dao_companion_npc_id");
                 if (mn == null || mn.AsInt64(0) <= 0) rel.SetMapValue("dao_companion_npc_id", MsgPackNode.CreateInt(nid));
@@ -5988,7 +7581,11 @@ namespace WorldApartSaveEditor
         private void JumpToNpcEditor()
         {
             if (lvCompanions.SelectedItems.Count == 0) { MessageBox.Show(this, "请先在列表里选一个人。", "提示"); return; }
-            int nid = (int)lvCompanions.SelectedItems[0].Tag;
+            JumpToNpcById((int)lvCompanions.SelectedItems[0].Tag);
+        }
+
+        private void JumpToNpcById(int nid)
+        {
             mainTabs.SelectedTab = npcTabPage;
             txtSearchNpc.Text = "";
             chkOnlyCompanion.Checked = false;
@@ -6020,7 +7617,7 @@ namespace WorldApartSaveEditor
         private ListView lvPillTalents;
         private NumericUpDown numPillTalentRank;
         private ListView lvPillUse;
-        // 丹药品级（存档 grade / best_grade）：1 玄阶、2 地阶、3 天阶；神阶（天阶属性 ×1.25）按 4 显示，但编辑器不主动写 4
+        // 丹药品级（存档 grade / best_grade）：1 玄阶、2 地阶、3 天阶、4 神阶（天阶属性 ×1.25，游戏代码 PillGrade.God = 4）
         private static readonly string[] GradeNames = { "", "玄阶", "地阶", "天阶", "神阶" };
 
         private void BuildAlchemyTab(TabPage tab)
@@ -6053,7 +7650,7 @@ namespace WorldApartSaveEditor
             foreach (var ef in PillDatabase.Effects) clbPillEffects.Items.Add(ef);
             var lg = new Label { Text = "最佳品级：", Location = new Point(640, 56), AutoSize = true };
             cmbRecipeGrade = new ComboBox { Location = new Point(712, 52), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRecipeGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶" });
+            cmbRecipeGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶", "神阶" });
             btnRecipeWrite = new Button { Text = "写入", Location = new Point(640, 90), Size = new Size(240, 34), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold) };
             btnRecipeWrite.Click += (s, e) => WriteRecipeEntry();
             var lnote = new Label
@@ -6222,9 +7819,9 @@ namespace WorldApartSaveEditor
             for (int i = 0; i < clbPillEffects.Items.Count; i++)
                 clbPillEffects.SetItemChecked(i, have.Contains(((PillEffectInfo)clbPillEffects.Items[i]).Id));
             int grade = e != null && e.GetMapValue("alchemy_recipe_manual_entry_best_grade") != null ? e.GetMapValue("alchemy_recipe_manual_entry_best_grade").AsInt32(1) : 1;
-            // 下拉框固定有玄阶/地阶/天阶；存档里已经是更高的品级（神阶）时临时多加一项，原样保留，不会被降级
-            while (cmbRecipeGrade.Items.Count > 3) cmbRecipeGrade.Items.RemoveAt(3);
-            for (int gi = 4; gi <= grade; gi++)
+            // 下拉框固定有玄阶/地阶/天阶/神阶；存档里比神阶还高的值临时多加一项，原样保留，不会被降级
+            while (cmbRecipeGrade.Items.Count > 4) cmbRecipeGrade.Items.RemoveAt(4);
+            for (int gi = 5; gi <= grade; gi++)
                 cmbRecipeGrade.Items.Add((gi < GradeNames.Length ? GradeNames[gi] : ("品级 " + gi)) + "（存档原值）");
             cmbRecipeGrade.SelectedIndex = Math.Max(0, Math.Min(cmbRecipeGrade.Items.Count - 1, grade - 1));
             btnRecipeWrite.Text = e != null ? "写入药效词条和品级" : "补录到丹方图鉴";
@@ -6388,9 +7985,133 @@ namespace WorldApartSaveEditor
         private ComboBox cmbDifficulty;
         private Label lblDifficultyInfo;
 
+        // ===== 头像 =====
+        // playerModel.player_avatar = { current_avatar_id, acquired: { 头像id: { unseen: bool } } }；unseen = true 时游戏里显示红点
+        private ListView lvAvatars;
+        private Label lblAvatarInfo;
+        private bool avatarRefreshing;
+
+        private GroupBox BuildAvatarGroup()
+        {
+            var grp = new GroupBox { Text = "🖼 头像", Location = new Point(8, 326), Size = new Size(440, 330) };
+            lblAvatarInfo = new Label { Location = new Point(14, 24), Size = new Size(412, 20), ForeColor = Color.FromArgb(45, 75, 110) };
+            lvAvatars = new ListView { Location = new Point(14, 46), Size = new Size(412, 200), View = View.Details, CheckBoxes = true, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
+            lvAvatars.Columns.Add("头像", 120); lvAvatars.Columns.Add("游戏里怎么获得", 196); lvAvatars.Columns.Add("状态", 70);
+            lvAvatars.ItemCheck += (s, e) =>
+            {
+                if (avatarRefreshing) return;
+                var a = lvAvatars.Items[e.Index].Tag as AvatarInfo;
+                if (a != null && e.NewValue != CheckState.Checked && AcquiredAvatarIds().Contains(a.Id)) e.NewValue = CheckState.Checked;   // 已有的不能去掉
+            };
+            var btnW = new Button { Text = "写入勾选的头像", Location = new Point(14, 254), Size = new Size(150, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnW.Click += (s, e) => AddAvatarsAndWrite();
+            var btnAll = new Button { Text = "全部勾上", Location = new Point(172, 254), Size = new Size(90, 30) };
+            btnAll.Click += (s, e) => { foreach (ListViewItem it in lvAvatars.Items) it.Checked = true; };
+            var btnCur = new Button { Text = "设为当前头像", Location = new Point(270, 254), Size = new Size(120, 30) };
+            btnCur.Click += (s, e) => SetCurrentAvatarAndWrite();
+            var note = new Label { Location = new Point(14, 290), Size = new Size(412, 34), ForeColor = Color.FromArgb(120, 90, 40), Text = "只能添加、不能删掉已有的头像。新加的头像进游戏后带红点（和正常获得一样）。「设为当前头像」要先选中一个已获得的。" };
+            grp.Controls.AddRange(new Control[] { lblAvatarInfo, lvAvatars, btnW, btnAll, btnCur, note });
+            return grp;
+        }
+
+        private MsgPackNode GetAvatarNode()
+        {
+            var pm = GetPlayerModelNode();
+            var pa = pm != null && pm.Kind == MsgPackKind.Map ? pm.GetMapValue("player_avatar") : null;
+            return pa != null && pa.Kind == MsgPackKind.Map ? pa : null;
+        }
+
+        private HashSet<int> AcquiredAvatarIds()
+        {
+            var set = new HashSet<int>();
+            var pa = GetAvatarNode();
+            var acq = pa != null ? pa.GetMapValue("acquired") : null;
+            if (acq != null && acq.Kind == MsgPackKind.Map)
+                foreach (var kv in acq.MapEntries) set.Add((int)kv.Key.AsInt64(0));
+            return set;
+        }
+
+        private int CurrentAvatarId()
+        {
+            var pa = GetAvatarNode();
+            var c = pa != null ? pa.GetMapValue("current_avatar_id") : null;
+            return c != null ? c.AsInt32(0) : 0;
+        }
+
+        private void RefreshAvatarUI()
+        {
+            if (lvAvatars == null) return;
+            var pa = GetAvatarNode();
+            var got = AcquiredAvatarIds();
+            int cur = CurrentAvatarId();
+            int keep = lvAvatars.SelectedIndices.Count > 0 ? lvAvatars.SelectedIndices[0] : -1;
+            avatarRefreshing = true;
+            lvAvatars.BeginUpdate();
+            lvAvatars.Items.Clear();
+            foreach (var a in MiscDatabase.Avatars)
+            {
+                bool have = got.Contains(a.Id);
+                var it = new ListViewItem(a.Name) { Tag = a, Checked = have };
+                it.SubItems.Add(a.Unlock);
+                it.SubItems.Add(a.Id == cur ? "★ 当前" : have ? "已获得" : "未获得");
+                if (!have) it.ForeColor = Color.Gray;
+                else if (a.Id == cur) it.ForeColor = Color.FromArgb(22, 120, 70);
+                it.ToolTipText = a.Unlock;
+                lvAvatars.Items.Add(it);
+            }
+            lvAvatars.EndUpdate();
+            avatarRefreshing = false;
+            if (keep >= 0 && keep < lvAvatars.Items.Count) lvAvatars.Items[keep].Selected = true;
+            var curA = MiscDatabase.Avatars.FirstOrDefault(x => x.Id == cur);
+            lblAvatarInfo.Text = pa == null ? "这个存档里没有头像数据。"
+                : string.Format("已获得 {0} / {1} 个，当前使用：{2}", MiscDatabase.Avatars.Count(x => got.Contains(x.Id)), MiscDatabase.Avatars.Count, curA != null ? curA.Name : cur.ToString());
+        }
+
+        private void AddAvatarsAndWrite()
+        {
+            if (currentSlot == null || lvAvatars == null) return;
+            var want = lvAvatars.Items.Cast<ListViewItem>().Where(x => x.Checked).Select(x => (AvatarInfo)x.Tag).ToList();
+            ReloadIfDiskChanged();
+            var pa = GetAvatarNode();
+            if (pa == null) { MessageBox.Show(this, "这个存档里没有头像数据（player_avatar），没法写入。", "提示"); return; }
+            var got = AcquiredAvatarIds();
+            var add = want.Where(a => !got.Contains(a.Id)).ToList();
+            if (add.Count == 0) { lblStatus.Text = "没有新勾选的头像，没有写入。"; RefreshAvatarUI(); return; }
+            string msg = string.Format("要给存档添加 {0} 个头像：\n{1}\n\n（写入前会自动备份）", add.Count, string.Join("\n", add.Select(a => "• " + a.Name + "（" + a.Unlock + "）")));
+            if (MessageBox.Show(this, msg, "添加头像", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var acq = pa.GetMapValue("acquired");
+            if (acq == null || acq.Kind != MsgPackKind.Map) { acq = MsgPackNode.CreateMap(); pa.SetMapValue("acquired", acq); }
+            foreach (var a in add)
+            {
+                var v = MsgPackNode.CreateMap();
+                v.SetMapValue("unseen", MsgPackNode.CreateBool(true));
+                SetIntKeyValue(acq, a.Id, v);
+            }
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshAvatarUI();
+            lblStatus.Text = string.Format("✅ 已添加 {0} 个头像，并写入 [{1}]。", add.Count, currentSlot.SlotName);
+        }
+
+        private void SetCurrentAvatarAndWrite()
+        {
+            if (currentSlot == null || lvAvatars == null) return;
+            if (lvAvatars.SelectedItems.Count == 0) { MessageBox.Show(this, "请先在列表里选中一个头像。", "提示"); return; }
+            var a = (AvatarInfo)lvAvatars.SelectedItems[0].Tag;
+            ReloadIfDiskChanged();
+            var pa = GetAvatarNode();
+            if (pa == null) { MessageBox.Show(this, "这个存档里没有头像数据。", "提示"); return; }
+            if (!AcquiredAvatarIds().Contains(a.Id)) { MessageBox.Show(this, "【" + a.Name + "】还没获得，先勾上它点「写入勾选的头像」。", "提示"); return; }
+            if (CurrentAvatarId() == a.Id) { lblStatus.Text = "当前已经是【" + a.Name + "】。"; return; }
+            var c = pa.GetMapValue("current_avatar_id");
+            if (c != null && (c.Kind == MsgPackKind.Int || c.Kind == MsgPackKind.UInt)) c.SetIntValue(a.Id); else pa.SetMapValue("current_avatar_id", MsgPackNode.CreateInt(a.Id));
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshAvatarUI();
+            lblStatus.Text = string.Format("✅ 当前头像改为【{0}】，并写入 [{1}]。", a.Name, currentSlot.SlotName);
+        }
+
         private GroupBox BuildDifficultyGroup()
         {
-            var grp = new GroupBox { Text = "游戏难度", Location = new Point(8, 186), Size = new Size(440, 170) };
+            var grp = new GroupBox { Text = "游戏难度", Location = new Point(8, 146), Size = new Size(440, 170) };
             var l = new Label { Text = "难度：", Location = new Point(14, 30), AutoSize = true };
             cmbDifficulty = new ComboBox { Location = new Point(60, 26), Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
             for (int i = 1; i <= 5; i++) cmbDifficulty.Items.Add(i + " · " + DifficultyNames[i]);

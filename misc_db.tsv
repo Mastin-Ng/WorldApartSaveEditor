@@ -3,47 +3,47 @@ realm	2	筑基期	5
 realm	3	结丹期	10
 realm	4	元婴期	15
 realm	5	化神期	20
-layer	1	炼气初期 1层	450	1	1
-layer	2	炼气初期 2层	450	1	1
-layer	3	炼气初期 3层	450	1	1
-layer	4	炼气初期 4层	450	1	1
-layer	5	炼气中期 5层	675	1	1
-layer	6	炼气中期 6层	675	1	1
-layer	7	炼气中期 7层	675	1	1
-layer	8	炼气中期 8层	675	1	1
-layer	9	炼气后期 9层	900	1	1
-layer	10	炼气后期 10层	900	1	1
-layer	11	炼气后期 11层	900	1	1
-layer	12	炼气后期 12层	900	1	1
-layer	13	炼气后期 13层	900	1	1
-layer	21	筑基初期 1层	3000	2	1
-layer	22	筑基初期 2层	3000	2	1
-layer	23	筑基初期 3层	3000	2	1
-layer	24	筑基中期 4层	4500	2	1
-layer	25	筑基中期 5层	4500	2	1
-layer	26	筑基中期 6层	4500	2	1
-layer	27	筑基后期 7层	7500	2	1
-layer	28	筑基后期 8层	7500	2	1
-layer	29	筑基后期 9层	7500	2	1
-layer	31	结丹初期 1层	4000	3	1
-layer	32	结丹初期 2层	4000	3	3
-layer	33	结丹初期 3层	4000	3	3
-layer	34	结丹中期 4层	6000	3	3
-layer	35	结丹中期 5层	6000	3	3
-layer	36	结丹中期 6层	6000	3	3
-layer	37	结丹后期 7层	10000	3	3
-layer	38	结丹后期 8层	10000	3	3
-layer	39	结丹后期 9层	10000	3	3
-layer	41	元婴初期 1层	10000	4	3
-layer	42	元婴初期 2层	10000	4	4
-layer	43	元婴初期 3层	10000	4	4
-layer	44	元婴中期 4层	15000	4	4
-layer	45	元婴中期 5层	15000	4	4
-layer	46	元婴中期 6层	15000	4	4
-layer	47	元婴后期 7层	25000	4	4
-layer	48	元婴后期 8层	25000	4	4
-layer	49	元婴后期 9层	25000	4	4
-layer	51	化神期	30000	5	4
+layer	1	炼气初期 1层	450	1	1	400
+layer	2	炼气初期 2层	450	1	1	400
+layer	3	炼气初期 3层	450	1	1	400
+layer	4	炼气初期 4层	450	1	1	500
+layer	5	炼气中期 5层	675	1	1	800
+layer	6	炼气中期 6层	675	1	1	800
+layer	7	炼气中期 7层	675	1	1	800
+layer	8	炼气中期 8层	675	1	1	1000
+layer	9	炼气后期 9层	900	1	1	1000
+layer	10	炼气后期 10层	900	1	1	1000
+layer	11	炼气后期 11层	900	1	1	1000
+layer	12	炼气后期 12层	900	1	1	1000
+layer	13	炼气后期 13层	900	1	1	1500
+layer	21	筑基初期 1层	3000	2	1	2000
+layer	22	筑基初期 2层	3000	2	1	2000
+layer	23	筑基初期 3层	3000	2	1	3000
+layer	24	筑基中期 4层	4500	2	1	2500
+layer	25	筑基中期 5层	4500	2	1	2500
+layer	26	筑基中期 6层	4500	2	1	4000
+layer	27	筑基后期 7层	7500	2	1	3500
+layer	28	筑基后期 8层	7500	2	1	3500
+layer	29	筑基后期 9层	7500	2	1	5000
+layer	31	结丹初期 1层	4000	3	1	7000
+layer	32	结丹初期 2层	4000	3	3	7000
+layer	33	结丹初期 3层	4000	3	3	9000
+layer	34	结丹中期 4层	6000	3	3	8000
+layer	35	结丹中期 5层	6000	3	3	8000
+layer	36	结丹中期 6层	6000	3	3	10000
+layer	37	结丹后期 7层	10000	3	3	9000
+layer	38	结丹后期 8层	10000	3	3	9000
+layer	39	结丹后期 9层	10000	3	3	12000
+layer	41	元婴初期 1层	10000	4	3	15000
+layer	42	元婴初期 2层	10000	4	4	15000
+layer	43	元婴初期 3层	10000	4	4	20000
+layer	44	元婴中期 4层	15000	4	4	17500
+layer	45	元婴中期 5层	15000	4	4	17500
+layer	46	元婴中期 6层	15000	4	4	22500
+layer	47	元婴后期 7层	25000	4	4	20000
+layer	48	元婴后期 8层	25000	4	4	20000
+layer	49	元婴后期 9层	25000	4	4	30000
+layer	51	化神期	30000	5	4	0
 realmver	3	CURRENT_GAME_REALM_VERSION
 town	110	临州
 town	140	白獠部
@@ -1079,13 +1079,97 @@ atier	1	凡阶
 atier	2	玄阶
 atier	3	地阶
 atier	4	天阶
-sigart	1000001	青冥剑	0	0	0	0	0	0			
-sigart	1000002	玄天镜	0	0	0	0	0	0			
-sigart	1000003	浮生扇	0	0	0	0	0	0			
-sigart	1000201	济世青莲	4	2406	1	2	292	2	生生不息	与不同的人结为同道或道侣，增加生命	成功疏经导脉或完成留影，增加攻击
-sigart	1000202	噬业魔剑	4	2406	3	2	292	4	噬业养锋	亲手击杀修士，增加生命	成功偷窃或强取，增加攻击
-sigart	1000203	问道天衡	4	2406	5	2	292	6	天运相随	交付委托，增加生命	完成不同的奇遇，增加攻击
-sigart	1000204	万象玄鼎	4	2406	7	2	292	8	百炼归身	击杀妖兽，增加生命	成功炼丹或炼器，增加攻击
+sigart	1000001	青冥剑	0	0	0	0	0	0				0	0	0	0	0	0
+sigart	1000002	玄天镜	0	0	0	0	0	0				0	0	0	0	0	0
+sigart	1000003	浮生扇	0	0	0	0	0	0				0	0	0	0	0	0
+sigart	1000201	济世青莲	4	2406	1	2	292	2	生生不息	与不同的人结为同道或道侣，增加生命	成功疏经导脉或完成留影，增加攻击	10	20	601	50	100	73
+sigart	1000202	噬业魔剑	4	2406	3	2	292	4	噬业养锋	亲手击杀修士，增加生命	成功偷窃或强取，增加攻击	20	45	601	50	100	73
+sigart	1000203	问道天衡	4	2406	5	2	292	6	天运相随	交付委托，增加生命	完成不同的奇遇，增加攻击	50	100	601	50	80	73
+sigart	1000204	万象玄鼎	4	2406	7	2	292	8	百炼归身	击杀妖兽，增加生命	成功炼丹或炼器，增加攻击	200	400	601	50	100	73
+sigadv	5010200	memoria
+sigadv	5020100	memoria
+sigadv	5030100	memoria
+sigadv	5040100	memoria
+sigadv	5050100	memoria
+sigadv	5060100	memoria
+sigadv	5070100	memoria
+sigadv	5080100	memoria
+sigadv	5090100	memoria
+sigadv	5100100	memoria
+sigadv	5110100	memoria
+sigadv	5120100	memoria
+sigadv	5130100	memoria
+sigadv	5140100	memoria
+sigadv	5150100	memoria
+sigadv	5160100	memoria
+sigadv	5170100	memoria
+sigadv	5180100	memoria
+sigadv	5190100	memoria
+sigadv	5200100	memoria
+sigadv	5210100	memoria
+sigadv	5220100	memoria
+sigadv	5230100	memoria
+sigadv	5240100	memoria
+sigadv	5250100	memoria
+sigadv	5260100	memoria
+sigadv	5270100	memoria
+sigadv	5280100	memoria
+sigadv	5290100	memoria
+sigadv	5300100	memoria
+sigadv	5310100	memoria
+sigadv	5320100	memoria
+sigadv	5330100	memoria
+sigadv	5340100	memoria
+sigadv	5350100	memoria
+sigadv	5360100	memoria
+sigadv	5370100	memoria
+sigadv	5380100	memoria
+sigadv	5390100	memoria
+sigadv	5400100	memoria
+sigadv	5410100	memoria
+sigadv	5420100	memoria
+sigadv	5430100	memoria
+sigadv	5440100	memoria
+sigadv	5450100	memoria
+sigadv	5460100	memoria
+sigadv	5470100	memoria
+sigadv	5480100	memoria
+sigadv	5490100	memoria
+sigadv	5500100	memoria
+sigadv	5510100	memoria
+sigadv	5520100	memoria
+sigadv	5530100	memoria
+sigadv	5540100	memoria
+sigadv	5550100	memoria
+sigadv	5560100	memoria
+sigadv	5570100	memoria
+sigadv	5580100	memoria
+sigadv	5590100	memoria
+sigadv	5600100	memoria
+sigadv	5610100	memoria
+sigadv	5620100	memoria
+sigadv	5630100	memoria
+sigadv	5640100	memoria
+sigadv	60010100	series
+sigadv	60020100	series
+sigadv	60030100	series
+sigadv	60040100	series
+sigadv	60050100	series
+sigadv	60060100	series
+sigadv	60070100	series
+sigadv	60080100	series
+sigadv	60090100	series
+sigadv	60100100	series
+sigadv	60110100	series
+sigadv	60120100	series
+sigadv	60130100	series
+sigadv	60140100	series
+sigadv	60150100	series
+sigadv	60160100	series
+sigadv	60170100	series
+sigadv	60180100	series
+sigadv	60190100	series
+sigadv	60200100	series
 sigrefine	101	1000201	莲步	结界期间取消速度降低。	10 名同道的亲密度均达到 300。	3
 sigrefine	102	1000201	护生	结界期间受到的伤害降低13.6%。	10 名同道的悟性达到 70。	3
 sigrefine	103	1000201	并蒂同辉	你修炼获得灵气时，每位同道额外获得相当于本次所得灵气{0}%的修为。	10 名同道达到结丹后期。	3
@@ -1112,3 +1196,2316 @@ sigrefine	405	1000204	丹威	发动后2回合，丹药造成的伤害提高15%�
 sigrefine	406	1000204	坤元化物	部分普通药材、矿材与兽材可等量转化，类别、境界和品质不变。	分别炼制一件攻击、防御、辅助、速度类的元婴期仙品法宝。	4
 sigrefine	1000001	1000001	剑魄不灭	感悟剑意，激发剑魄不灭之力		2
 sigrefine	1000002	1000002	镜心静气	镜心澄明，领悟镜心静气之境		2
+pet	120301	墨点	1	1	3	0	20132	3	12030101	砚州-客栈-墨点	0
+pet	130813	裂金	1	2	1	0	20143	1	13081301	天雍-千相楼-裂金	3
+pet	226204	掠影	1	3	2	0	20132	3	22620401	尽欢坞-悬灯黑市-掠影	0
+pet	180604	绯焰	1	1	4	0	20132	3	18060401	杏花集-花溪茶棚-绯焰	0
+pet	241904	镇澜	1	4	3	0	20132	3	24190401	古渡镇-镇长院-镇澜	0
+pet	235301	鬼面妖蛛	1	4	2	0	20132	3	23530101	青神木-青萝洞天-鬼面妖蛛	0
+pet	239301	玉角乘黄	2	4	5	0	20132	3	23930101	风吼石阵-藏风石庭-玉角乘黄	0
+pet	240301	赤焰灵貂	1	4	4	0	20132	3	24030101	往生花海-暖枝花坞-赤焰灵貂	0
+pet	130104	逐风	2	3	2	1	20134	1	13010401	天雍-天街-逐风	0
+pet	239302	五尾赤狰	3	4	1	1	20132	5	23930201	风吼石阵-藏风石庭-五尾赤狰	0
+pet	240302	月华仙鹤	3	3	3	1	20132	5	24030201	往生花海-暖枝花坞-月华仙鹤	0
+pet	195012	霁夜	2	1	3	1	20138	1	19501201	凌霜宗-大殿-霁夜	0
+pet	196014	赤曜	2	3	4	1	20139	1	19601401	曜日阁-大殿-赤曜	0
+pet	197013	震鬃	2	2	1	1	20140	1	19701301	九劫雷狱-大殿-震鬃	0
+pet	198012	伏魇	2	4	5	1	20141	1	19801201	骸谷-大殿-伏魇	0
+pet	199012	折金	2	3	2	1	20142	1	19901201	世乐合欢-大殿-折金	0
+pet	235302	碧鬃灵猊	4	4	2	2	210013	50	23530201	青神木-青萝洞天-碧鬃灵猊	0
+pet	140043	霜角	2	4	3	1	20132	5	14004301	白獠部-大晶石-霜角	0
+pet	140202	霜鬃牦鹿	1	4	5	0	20132	3	14020201	白獠部-灵兽栏-霜鬃牦鹿	0
+pet	100231	咪咪	2	4	1	1	50000	10000	10023101	河望镇-杂货铺-咪咪	0
+pet	110404	银衡	1	1	0	0	20132	3	11040401	临州-拍卖行-银衡	0
+pet	203203	麦芽	1	4	5	0	20132	3	20320301	青麦村-麦田埂道-麦芽	0
+pet	202303	沙豆	1	1	5	0	20132	3	20230301	烈砂关-驼队补给栈-沙豆	0
+pet	202231	砂耳	1	2	5	0	20132	3	20223101	烈砂关-杂货铺-砂耳	0
+pet	190014	墨澜	1	1	3	0	20132	3	19001401	玄一门-大殿-墨澜	0
+pet	191013	照夜	1	2	4	0	20132	3	19101301	焚天宗-大殿-照夜	0
+pet	192013	砚山	1	4	5	0	20132	3	19201301	镇岳宗-大殿-砚山	0
+pet	193103	茯雪	1	4	2	0	20132	3	19310301	云芝山-广场-茯雪	0
+pet	194105	摩摩	1	2	1	0	20132	3	19410501	砺剑盟-广场-摩摩	0
+petstage	100231	1	0	0	0	0	10023101	21090011	21090003
+petstage	100231	2	20124	40	20130	5	10023101	21090110	21090012
+petstage	100231	3	20124	100	20130	7	10023101	21090009	21090008
+petstage	110404	1	20124	20	20130	3	11040401	21090003	21090007
+petstage	110404	2	20124	40	20130	5	11040401	21090008	21090006
+petstage	110404	3	20124	100	20130	7	11040401	21090005	21090009
+petstage	120301	1	20124	20	20130	3	12030101	21090003	21090007
+petstage	120301	2	20124	40	20130	5	12030101	21090014	21090008
+petstage	120301	3	20124	100	20130	7	12030101	21090005	21090009
+petstage	130104	1	0	0	0	0	13010401	21090002	21090011
+petstage	130104	2	20124	40	20130	5	13010401	21090023	21090022
+petstage	130104	3	20124	100	20130	7	13010401	21090004	21090010
+petstage	130813	1	20124	20	20130	3	13081301	21090007	21090008
+petstage	130813	2	20124	40	20130	5	13081301	21090012	21090006
+petstage	130813	3	20124	100	20130	7	13081301	21090009	21090005
+petstage	140043	1	0	0	0	0	14004301	21090023	21090002
+petstage	140043	2	20124	40	20130	5	14004301	21090011	21090022
+petstage	140043	3	20124	100	20130	7	14004301	21090005	21090004
+petstage	140202	1	20124	20	20130	3	14020201	21090002	21090017
+petstage	140202	2	20124	40	20130	5	14020201	21090022	21090023
+petstage	140202	3	20124	100	20130	7	14020201	21090004	21090010
+petstage	180604	1	20124	20	20130	3	18060401	21090011	21090003
+petstage	180604	2	20124	40	20130	5	18060401	21090102	21090015
+petstage	180604	3	20124	100	20130	7	18060401	21090004	21090009
+petstage	190014	1	20124	20	20130	3	19001401	21090011	21090023
+petstage	190014	2	20124	40	20130	5	19001401	21090002	21090022
+petstage	190014	3	20124	100	20130	7	19001401	21090010	21090004
+petstage	191013	1	20124	20	20130	3	19101301	21090008	21090002
+petstage	191013	2	20124	40	20130	5	19101301	21090015	21090022
+petstage	191013	3	20124	100	20130	7	19101301	21090009	21090004
+petstage	192013	1	20124	20	20130	3	19201301	21090002	21090017
+petstage	192013	2	20124	40	20130	5	19201301	21090022	21090023
+petstage	192013	3	20124	100	20130	7	19201301	21090010	21090004
+petstage	193103	1	20124	20	20130	3	19310301	21090002	21090022
+petstage	193103	2	20124	40	20130	5	19310301	21090023	21090011
+petstage	193103	3	20124	100	20130	7	19310301	21090004	21090005
+petstage	194105	1	20124	20	20130	3	19410501	21090006	21090002
+petstage	194105	2	20124	40	20130	5	19410501	21090012	21090003
+petstage	194105	3	20124	100	20130	7	19410501	21090005	21090009
+petstage	195012	1	0	0	0	0	19501201	21090006	21090011
+petstage	195012	2	20124	40	20130	5	19501201	21090105	21090014
+petstage	195012	3	20124	100	20130	7	19501201	21090005	21090003
+petstage	196014	1	0	0	0	0	19601401	21090003	21090011
+petstage	196014	2	20124	40	20130	5	19601401	21090106	21090015
+petstage	196014	3	20124	100	20130	7	19601401	21090009	21090008
+petstage	197013	1	0	0	0	0	19701301	21090003	21090008
+petstage	197013	2	20124	40	20130	5	19701301	21090107	21090012
+petstage	197013	3	20124	100	20130	7	19701301	21090007	21090009
+petstage	198012	1	0	0	0	0	19801201	21090002	21090006
+petstage	198012	2	20124	40	20130	5	19801201	21090108	21090016
+petstage	198012	3	20124	100	20130	7	19801201	21090010	21090004
+petstage	199012	1	0	0	0	0	19901201	21090022	21090011
+petstage	199012	2	20124	40	20130	5	19901201	21090008	21090013
+petstage	199012	3	20124	100	20130	7	19901201	21090003	21090005
+petstage	202231	1	20124	20	20130	3	20223101	21090006	21090008
+petstage	202231	2	20124	40	20130	5	20223101	21090016	21090003
+petstage	202231	3	20124	100	20130	7	20223101	21090010	21090009
+petstage	202303	1	20124	20	20130	3	20230301	21090007	21090003
+petstage	202303	2	20124	40	20130	5	20230301	21090016	21090006
+petstage	202303	3	20124	100	20130	7	20230301	21090005	21090009
+petstage	203203	1	20124	20	20130	3	20320301	21090002	21090023
+petstage	203203	2	20124	40	20130	5	20320301	21090011	21090022
+petstage	203203	3	20124	100	20130	7	20320301	21090005	21090010
+petstage	226204	1	20124	20	20130	3	22620401	21090006	21090008
+petstage	226204	2	20124	40	20130	5	22620401	21090101	21090013
+petstage	226204	3	20124	100	20130	7	22620401	21090005	21090010
+petstage	235301	1	20124	20	20130	3	23530101	21090007	21090011
+petstage	235301	2	20124	40	20130	5	23530101	21090006	21090013
+petstage	235301	3	20124	100	20130	7	23530101	21090005	21090009
+petstage	235302	1	0	0	0	0	23530201	21090002	21090023
+petstage	235302	2	0	0	0	0	23530201	21090109	21090013
+petstage	235302	3	20124	100	20130	7	23530201	21090004	21090010
+petstage	239301	1	20124	20	20130	3	23930101	21090007	21090003
+petstage	239301	2	20124	40	20130	5	23930101	21090016	21090006
+petstage	239301	3	20124	100	20130	7	23930101	21090005	21090009
+petstage	239302	1	0	0	0	0	23930201	21090008	21090007
+petstage	239302	2	20124	40	20130	5	23930201	21090012	21090006
+petstage	239302	3	20124	100	20130	7	23930201	21090009	21090005
+petstage	240301	1	20124	20	20130	3	24030101	21090003	21090011
+petstage	240301	2	20124	40	20130	5	24030101	21090015	21090008
+petstage	240301	3	20124	100	20130	7	24030101	21090005	21090009
+petstage	240302	1	0	0	0	0	24030201	21090002	21090023
+petstage	240302	2	20124	40	20130	5	24030201	21090104	21090022
+petstage	240302	3	20124	100	20130	7	24030201	21090005	21090010
+petstage	241904	1	20124	20	20130	3	24190401	21090002	21090023
+petstage	241904	2	20124	40	20130	5	24190401	21090103	21090022
+petstage	241904	3	20124	100	20130	7	24190401	21090004	21090010
+petskill	10023101	聚宝	主人每累计施放2次金系功法后。主人获得5层金魄，暴击伤害增加[50%]，持续1回合。
+petskill	11040401	探爪	主人第3、6、9……个回合开始时。伸爪拍一名敌人一下，造成主人攻击力[80%]的无属性伤害。
+petskill	12030101	月爪	主人第3、6、9……个回合开始时。弓背跃起，抓挠一名敌人，造成主人攻击力[80%]的水系伤害。
+petskill	13010401	草木灵气	主人使用丹药时发动，冷却3个主人回合。主人获得相当于本次丹药实际回血量[100%]的护盾，持续2个主人回合。溢出治疗不计入盾量。
+petskill	13081301	刀臂斩	主人第3、6、9……个回合开始时。挥动前足，斩击一名敌人，造成主人攻击力[80%]的金系伤害。
+petskill	14004301	识寒	主人每回合首次将受到敌方水系伤害时。晶角感寒，低鸣示警，使主人本次受到的水系伤害降低[18.1818181818%]。
+petskill	14020201	护群	每场战斗开始时。横身挡在主人身前分担伤害，使主人下次受到的攻击伤害降低[29.0909090909%]。
+petskill	18060401	角间火	主人第3、6、9……个回合开始时。从双角间推出一团小火，击中一名敌人，造成主人攻击力[38%]的火系伤害。2层灼烧，持续3回合。
+petskill	19001401	拂雾	主人第3、6、9……个回合开始时。长尾拂起水雾，使主人受到的火系伤害降低[18.1818181818%]，持续至主人下回合开始。
+petskill	19101301	守门一口	主人每累计被敌方招式命中3次后。扑过去咬此次攻击者一口，造成主人攻击力[80%]的火系伤害。
+petskill	19201301	蹲守	主人第3、6、9……个回合开始时。蹲到主人身前，使主人下次受到的攻击伤害降低[18.1818181818%]。
+petskill	19310301	衔药	每场战斗中，主人生命首次降至70%及以下时。从颊边递出一口药草，为主人恢复其最大生命的[3.15151515152%]。
+petskill	19410501	叼衣	主人每累计被敌方招式命中3次后。追上此次攻击者，张口叼咬，造成主人攻击力[80%]的金系伤害。
+petskill	19501201	霜掠	主人每累计施放2次水系攻击功法后，冷却3回合。贴地掠过敌阵，对全体敌人各造成主人攻击力[112.5%]的水系伤害。命中附加2层霜露。
+petskill	19601401	衔日	主人每累计施放2次火系功法后。主人的下一次火系攻击功法伤害提高[30.6818181818%]，对本次命中的每个目标各附加2层炽痕。
+petskill	19701301	鬃雷	主人直接攻击累计暴击3次；同次施法的多段暴击只计1次。冷却3个主人回合。对本次暴击的敌人造成主人攻击力[100.5%]的金系伤害，附加2层雷煞。
+petskill	19801201	地蛟踏脉	地蛟伏于足下，循地脉听辨交锋之声。待劲力蓄足，便踏得群山齐鸣。\n主人被敌方招式命中3次，或反击和反弹合计达到3次，就会发动。两种次数分开累计，冷却3个主人回合。对全体敌人造成主人攻击力[106%]的<color=#d29b5e>土系伤害</color>。被击中的敌人造成的伤害降低[20%]，持续1回合。
+petskill	19901201	迷目开屏	每场战斗开始时，此后在主人第4、7、10……个回合开始时。全体敌人命中率降低[16.3636363636%]，持续至各自下回合结束。主人本回合暴击率增加[21.8181818182%]，天问签面至少为小吉。
+petskill	20223101	听步扑咬	主人每累计被敌方招式命中3次后。循着脚步声扑咬此次攻击者，造成主人攻击力[64%]的土系伤害。目标受到的土系伤害增加[5.81818181818%]，持续1回合。
+petskill	20230301	刨沙	主人第3、6、9……个回合开始时。以后爪扬沙，打中一名敌人，造成主人攻击力[56%]的土系伤害。命中率降低[9.69696969697%]，持续1回合。
+petskill	20320301	听地	每场战斗中，主人首次将被敌方土系攻击命中时。贴耳听见地脉震动，跺脚示警，使主人本次受到的土系伤害降低[18.1818181818%]。
+petskill	21090002	伏身卸劲	出战时，主人的伤害减免提高[2.27272727273%]。
+petskill	21090003	同心逐猎	出战时，主人的伤害加成提高[3.63636363636%]。
+petskill	21090004	长息养元	出战时，主人的生命上限提高[0.606060606061%]。
+petskill	21090005	踏风疾行	出战时，主人的速度提高[3]。
+petskill	21090006	撼骨摧坚	出战时，主人的削韧效率提高[2.7972027972%]。
+petskill	21090007	乘隙追猎	出战时，主人对已破韧目标的伤害加成额外增加[3.63636363636%]。
+petskill	21090008	直取要害	灵兽与主人心念相通。敌身上稍露一线破绽，两双眼便望向一处。\n出战时，主人的暴击伤害加成提高[5%]。
+petskill	21090009	灵契传力	出战时，主人的攻击提高[1.81818181818%]。
+petskill	21090010	铜筋铁骨	出战时，主人的防御提高[1.81818181818%]。
+petskill	21090011	吐纳藏灵	出战时，主人的灵力上限提高[5%]。
+petskill	21090012	金气成锋	出战时，主人的金属性增伤提高[3.63636363636%]。
+petskill	21090013	青藤绞枝	出战时，主人的木属性增伤提高[3.63636363636%]。
+petskill	21090014	叠浪奔潮	出战时，主人的水属性增伤提高[3.63636363636%]。
+petskill	21090015	飞火燎原	出战时，主人的火属性增伤提高[3.63636363636%]。
+petskill	21090016	厚土撼岳	出战时，主人的土属性增伤提高[3.63636363636%]。
+petskill	21090017	敛身避锋	出战时，主人的金属性减伤提高[2.27272727273%]。
+petskill	21090022	听风知危	出战时，主人的暴击抵抗率增加[3.63636363636%]。
+petskill	21090023	蜷身护脉	出战时，主人的暴击伤害减免增加[5%]。
+petskill	21090101	尾针淬毒	掠影的【伏地尾刺】命中时，额外附加1层【藤毒】，持续3回合。
+petskill	21090102	焰角留痕	绯焰的角间火将原有2层灼烧替换为2层炽痕。
+petskill	21090103	五行玉甲	寒玉甲可吸收金、木、水、火、土五系伤害，盾量与当前境界的寒玉甲相同，持续至主人下回合开始。
+petskill	21090104	月翎拂尘	月华仙鹤的月翎护身发动时，额外净化主人身上1个可驱散的负面效果。
+petskill	21090105	霜羽凝露	霁夜的霜掠对每个命中的敌人额外施加1层霜露。
+petskill	21090106	衔日狂焰	赤曜的衔日发动时，主人进入狂焰1回合。期间火系攻击伤害和削韧效率各提高10%，命中时额外消耗主人当前生命的5%。
+petskill	21090107	鬃雷凝煞	震鬃的鬃雷对命中目标额外施加1层雷煞。
+petskill	21090108	地脉冥砂	伏魇的地蛟踏脉发动时，主人进入冥砂1回合。
+petskill	21090109	碧鬃纳蛊	碧鬃回春发动后的2个主人回合内，自身藤毒造成伤害时，回复实际伤害的[3.63636363636%]。
+petskill	21090110	聚宝凝煞	聚宝改为对一名敌人施加2层雷煞，优先选择本次功法的敌方目标。暴击伤害提升仍然生效。
+petskill	22620401	伏地尾刺	主人直接攻击累计命中3次，每个主人回合最多触发1次；同次施法的多段命中只计1次。对本次命中的敌人造成主人攻击力[80%]的木系伤害。
+petskill	23530101	挂丝	主人第3、6、9……个回合开始时。向一名敌人吐丝缠足，使其速度降低[14.5454545455%]，持续至该敌人下回合结束。
+petskill	23530201	碧鬃回春	主人累计被敌方招式命中3次，或本场首次从50%及以上生命降至50%以下。冷却3个主人回合。回复主人最大生命的[7.72727272727%]，并对一名敌人施加5层藤毒。
+petskill	23930101	踏石	主人第3、6、9……个回合开始时。借地脉之力蹬起碎石，击中一名敌人，造成主人攻击力[80%]的土系伤害。
+petskill	23930201	鸣金	主人每累计施放2次金系攻击功法后。对该功法主目标造成主人攻击力[72.5%]的金系伤害；命中后，目标受到的金系伤害提高[10%]，持续至其下回合结束。
+petskill	24030101	灵火	主人使用火系技能时发动，冷却3个主人回合。加成对触发这次的技能生效。本次火系技能获得[25.4545454545%]火系增伤。
+petskill	24030201	月翎护身	主人第3、6、9……个回合开始时。主人下次受到的攻击伤害降低[13.6363636364%]，并可抵挡1次控制。
+petskill	24190401	寒玉甲	主人每累计被敌方招式命中3次后。为主人覆上一层玉甲，获得相当于主人最大生命[29.0909090909%]的水系吸收护盾，能吸收水系伤害，持续至主人下回合开始。
+petrank	0	灵窍
+petrank	1	聚灵
+petrank	2	凝丹
+petrank	3	化形
+petquality	1	凡品
+petspecies	1	灵猫
+petquality	2	玄品
+petspecies	2	灵犬
+petquality	3	地品
+petspecies	3	灵禽
+petquality	4	天品
+petspecies	4	异兽
+support	1000	灵瑶飞花	1	2	193401	造成110%主角攻击力的木伤，主角本回合伤害提高16.2%。【木灵助火】：目标灼烧层数翻倍，本回合消耗灼烧时有概率令灰烬复燃。
+support	1100	银铃追猎	1	5	150101	造成83%主角攻击力的土伤，随后2回合在主角出手后追击，造成37%主角攻击力的土伤。主角出招造成伤害后，若收尾铃预计可击败目标，再追杀造成100%主角攻击力的土伤。本回合临时获得7层【金魄】，不提高上限；新金魄优先替换临时层，回合结束清除剩余临时层。
+support	1101	桐雪剑意	1	1	194401	桐雪剑鸣，沈桐桐以剑作笔，一笔绽花。\n对目标造成220%主角攻击力的金属性伤害。\n【金意涵水】主动命中造成伤害时必定获得1层沧流；主动施展时清空水系连续施法记录。
+support	1105	清澜云起	1	3	190401	造成190%主角攻击力的水系伤害，随机净化自身至多2个减益；速度提高15%，持续至下个自身回合开始。携带木系心法时，获得3层对应剑气或剑意，本回合上限提高3层，结束时仅移除超限部分。
+support	1107	烬心焚天	2	4	191401	造成132.25%主角攻击力的火伤。无灼烧时附加3层、持续3回合；有灼烧时全部引爆，每层追加31%攻击力的伤害。削减30%最大韧性：金系目标、有藤毒各提高50%，水系目标降低50%。携带土系心法时，本回合岩怒减伤提高30%、消耗减半。
+support	1108	星图定象	2	0	120101	为目标附加当前选中心法同系的五行弱点，持续2回合，并削减目标20%最大韧性的韧性。若目标已有该弱点，则降低其15%防御，并额外附加一种尚未拥有的五行弱点，持续2回合。
+support	1109	墨家衍天阵	2	5	160101	清除自身所有可驱散的减益，造成主角攻击力135%的土系伤害。目标每有1层减益，额外造成主角攻击力10%的伤害，最多额外造成100%。保留目标的减益，有时限的减益重新开始计时。\n携带金系心法时，本回合临时获得7层对应金魄，回合结束时只移除没用完的临时金魄。\n装配后，施加能叠加的减益时有20%的机会多加1层，不超过上限。
+support	1110	霜月悬天	3	3	100304	对单个敌人造成165%主角攻击力的水伤，附加2层霜露，并使速度降低12.5%，持续1回合。霜露满10层时，普通敌人冰封1回合；首领改为减速22.5%，不冰封。冰封期间未受伤且自然结束时，目标下次受到的伤害提高30%。
+support	1111	疏灯藏息	3	5	130302	获得【隐息】2回合，反击率+26.95%。受到直接攻击时，少受20%的伤害，并将减免前伤害的20%反弹给敌人。隐息自然结束时，再发动一次土系攻击，伤害为期间反击和反弹总伤害的80%。主角生命低于30%时可挡下1次控制，每场限1次。
+support	1112	紫藤噬灵	4	2	255901	紫鸢将噬灵毒素凝聚至20层后引爆，造成主角攻击力176%的木系伤害。目标没有【藤毒】时附加10层，已有藤毒时每满4层再加1层。接下来2回合，每次附加藤毒都有60%的机会多加2层。
+resonance	1191	赤遥共鸣·筑基	191401	21	【烬心焚天】伤害提高10.5%；释放后，主角本回合削韧效率提高15.38%。
+resonance	1193	芊儿共鸣·筑基	193401	21	【灵瑶飞花】伤害提高12.7%。
+resonance	1194	沈桐桐共鸣·筑基	194401	21	【桐雪剑意】伤害提高6.3%。
+resonance	1195	念乔共鸣·筑基	150101	21	【银铃追猎】主动攻击的伤害提高16.7%。
+resonance	1196	慕云栖共鸣·筑基	120101	21	【星图定象】削减的韧性提高至目标最大韧性的25%。
+resonance	1197	墨巧巧共鸣·筑基	160101	21	施放【墨家衍天阵】后，免疫负面效果，持续1回合。
+resonance	1198	云嫣共鸣·筑基	190401	21	【清澜云起】伤害提高13.6%。
+resonance	1199	芊儿共鸣·结丹	193401	31	【灵瑶飞花】命中时，额外附加3层【炽痕】。
+resonance	1200	念乔共鸣·结丹	150101	31	【银铃追猎】主动攻击命中时，额外附加3层【霜露】。
+resonance	1201	沈桐桐共鸣·结丹	194401	31	【桐雪剑意】命中时，额外附加6层临时【雷煞】，本回合结束时移除剩余临时层数。
+resonance	1202	慕云栖共鸣·结丹	120101	31	【星图定象】削韧效果进一步提高25%。
+resonance	1203	墨巧巧共鸣·结丹	160101	31	【墨家衍天阵】伤害提高10.2%。
+resonance	1204	云嫣共鸣·结丹	190401	31	【清澜云起】命中时，额外附加8层【藤毒】。
+resonance	1205	赤遥共鸣·结丹	191401	31	【烬心焚天】伤害进一步提高10.5%。
+resonance	1206	寒玥共鸣·筑基	100304	21	【霜月悬天】伤害提高8%。
+resonance	1207	寒玥共鸣·结丹	100304	31	【霜月悬天】伤害进一步提高8%。
+resonance	1208	忘忧共鸣·筑基	130302	21	【疏灯藏息】生效期间，反击率额外+9%。
+resonance	1209	忘忧共鸣·结丹	130302	31	【疏灯藏息】反弹比例提高至25%。
+resonance	1210	紫鸢共鸣·筑基	255901	21	【紫藤噬灵】噬灵毒素伤害提高7%。
+resonance	1211	紫鸢共鸣·结丹	255901	31	【紫藤噬灵】噬灵毒素伤害进一步提高7%。
+soulcap	801	30
+soulcap	802	2
+soulcap	804	2
+soulcap	806	2
+soulcap	807	5
+soulcap	808	2
+soulcap	810	2
+soulcap	811	5
+spacepath	100	河望镇
+spacepath	10001	河望镇 › 客栈大堂
+spacepath	10002	河望镇 › 客栈大堂 › 客栈客房
+spacepath	10005	河望镇 › 客栈大堂
+spacepath	10006	河望镇 › 客栈大堂
+spacepath	10009	河望镇 › 客栈大堂
+spacepath	10010	河望镇 › 纪宅
+spacepath	10011	河望镇 › 纪宅
+spacepath	10012	河望镇 › 纪宅
+spacepath	10013	河望镇 › 纪宅
+spacepath	10020	河望镇 › 杂货铺
+spacepath	10021	河望镇 › 杂货铺
+spacepath	10022	河望镇 › 杂货铺
+spacepath	10023	河望镇 › 杂货铺
+spacepath	10030	河望镇 › 茶楼
+spacepath	10031	河望镇 › 茶楼 › 雅座
+spacepath	10032	河望镇 › 茶楼 › 雅座
+spacepath	10033	河望镇 › 茶楼 › 雅座
+spacepath	10034	河望镇 › 茶楼 › 雅座
+spacepath	10035	河望镇 › 茶楼 › 雅座
+spacepath	10040	河望镇 › 主街
+spacepath	10041	河望镇 › 主街
+spacepath	10042	河望镇 › 主街
+spacepath	10043	河望镇 › 主街
+spacepath	10044	河望镇 › 主街
+spacepath	10050	河望镇 › 码头
+spacepath	10051	河望镇 › 码头
+spacepath	10052	河望镇 › 码头
+spacepath	10053	河望镇 › 码头
+spacepath	10060	河望镇 › 引灵水榭
+spacepath	10061	河望镇 › 引灵水榭
+spacepath	10062	河望镇 › 引灵水榭
+spacepath	10063	河望镇 › 引灵水榭
+spacepath	10070	河望镇 › 望河茶舍
+spacepath	10071	河望镇 › 望河茶舍
+spacepath	10072	河望镇 › 望河茶舍
+spacepath	10073	河望镇 › 望河茶舍
+spacepath	10080	河望镇 › 河望镇河畔
+spacepath	10099	河望镇
+spacepath	40001	河望镇
+spacepath	40002	河望镇
+spacepath	40003	河望镇
+spacepath	40004	河望镇
+spacepath	40005	河望镇
+spacepath	40006	河望镇
+spacepath	40007	河望镇
+spacepath	40008	河望镇
+spacepath	40009	河望镇
+spacepath	40010	河望镇
+spacepath	40011	河望镇
+spacepath	40012	河望镇
+spacepath	40013	河望镇
+spacepath	40014	河望镇
+spacepath	40015	河望镇
+spacepath	40016	河望镇
+spacepath	40017	河望镇
+spacepath	40018	河望镇
+spacepath	40019	河望镇
+spacepath	40020	河望镇
+spacepath	40021	河望镇
+spacepath	40022	河望镇
+spacepath	40023	河望镇
+spacepath	40024	河望镇
+spacepath	40025	河望镇
+spacepath	40026	河望镇
+spacepath	40027	河望镇
+spacepath	40028	河望镇
+spacepath	40029	河望镇
+spacepath	40030	河望镇
+spacepath	40031	河望镇
+spacepath	40032	河望镇
+spacepath	40033	河望镇
+spacepath	40034	河望镇
+spacepath	40035	河望镇
+spacepath	40036	河望镇
+spacepath	40037	河望镇
+spacepath	40038	河望镇
+spacepath	40039	河望镇
+spacepath	40040	河望镇
+spacepath	40041	河望镇
+spacepath	40042	河望镇
+spacepath	40043	河望镇
+spacepath	40044	河望镇
+spacepath	40045	河望镇
+spacepath	40046	河望镇
+spacepath	40047	河望镇
+spacepath	40048	河望镇
+spacepath	40049	河望镇
+spacepath	40050	河望镇
+spacepath	40051	河望镇
+spacepath	40052	河望镇
+spacepath	40053	河望镇
+spacepath	40054	河望镇
+spacepath	40055	河望镇
+spacepath	40056	河望镇
+spacepath	40057	河望镇
+spacepath	40058	河望镇
+spacepath	40059	河望镇
+spacepath	40060	河望镇
+spacepath	40061	河望镇
+spacepath	40062	河望镇
+spacepath	40063	河望镇
+spacepath	40064	河望镇
+spacepath	40065	河望镇
+spacepath	40066	河望镇
+spacepath	40067	河望镇
+spacepath	40068	河望镇
+spacepath	40069	河望镇
+spacepath	40070	河望镇
+spacepath	40071	河望镇
+spacepath	40072	河望镇
+spacepath	40073	河望镇
+spacepath	40074	河望镇
+spacepath	40075	河望镇
+spacepath	40076	河望镇
+spacepath	40077	河望镇
+spacepath	40078	河望镇
+spacepath	40079	河望镇
+spacepath	40080	河望镇
+spacepath	40081	河望镇
+spacepath	40082	河望镇
+spacepath	40083	河望镇
+spacepath	40084	河望镇
+spacepath	40085	河望镇
+spacepath	40086	河望镇
+spacepath	40087	河望镇
+spacepath	40088	河望镇
+spacepath	40089	河望镇
+spacepath	40090	河望镇
+spacepath	40091	河望镇
+spacepath	40092	河望镇
+spacepath	40093	河望镇
+spacepath	40094	河望镇
+spacepath	40095	河望镇
+spacepath	40096	河望镇
+spacepath	40097	河望镇
+spacepath	40098	河望镇
+spacepath	40099	河望镇
+spacepath	40100	河望镇
+spacepath	40101	河望镇
+spacepath	40102	河望镇
+spacepath	40103	河望镇
+spacepath	40104	河望镇
+spacepath	40105	河望镇
+spacepath	40106	河望镇
+spacepath	40107	河望镇
+spacepath	40108	河望镇
+spacepath	40109	河望镇
+spacepath	40110	河望镇
+spacepath	40111	河望镇
+spacepath	40112	河望镇
+spacepath	40113	河望镇
+spacepath	40114	河望镇
+spacepath	40115	河望镇
+spacepath	40116	河望镇
+spacepath	40117	河望镇
+spacepath	40118	河望镇
+spacepath	40119	河望镇
+spacepath	40120	河望镇
+spacepath	40121	河望镇
+spacepath	40122	河望镇
+spacepath	40123	河望镇
+spacepath	40124	河望镇
+spacepath	40125	河望镇
+spacepath	40126	河望镇
+spacepath	40127	河望镇
+spacepath	40128	河望镇
+spacepath	40129	河望镇
+spacepath	40130	河望镇
+spacepath	40131	河望镇
+spacepath	40132	河望镇
+spacepath	40133	河望镇
+spacepath	40134	河望镇
+spacepath	40135	河望镇
+spacepath	40136	河望镇
+spacepath	40137	河望镇
+spacepath	40138	河望镇
+spacepath	40139	河望镇
+spacepath	40140	河望镇
+spacepath	40141	河望镇
+spacepath	40142	河望镇
+spacepath	40143	河望镇
+spacepath	40144	河望镇
+spacepath	40145	河望镇
+spacepath	40146	河望镇
+spacepath	40147	河望镇
+spacepath	40149	河望镇
+spacepath	40148	河望镇
+spacepath	110	临州
+spacepath	11003	临州 › 城主府
+spacepath	11022	临州 › 城主府
+spacepath	11023	临州 › 城主府
+spacepath	11024	临州 › 城主府
+spacepath	11006	临州 › 比武场
+spacepath	11052	临州 › 比武场
+spacepath	11053	临州 › 比武场
+spacepath	11054	临州 › 比武场
+spacepath	11090	临州 › 比武场 › 准备厅
+spacepath	11091	临州 › 比武场 › 准备厅
+spacepath	11007	临州 › 炼器铺
+spacepath	11009	临州 › 炼器铺 › 天工域
+spacepath	11055	临州 › 炼器铺
+spacepath	11056	临州 › 炼器铺
+spacepath	11008	临州 › 医馆
+spacepath	11014	临州 › 医馆
+spacepath	11057	临州 › 医馆 › 丹房
+spacepath	11058	临州 › 医馆 › 丹房
+spacepath	11059	临州 › 医馆 › 丹房
+spacepath	11098	临州 › 医馆 › 玄丹域
+spacepath	11010	临州 › 凌云仙驿
+spacepath	11011	临州 › 凌云仙驿
+spacepath	11012	临州 › 凌云仙驿
+spacepath	11013	临州 › 凌云仙驿
+spacepath	11020	临州 › 照夜楼
+spacepath	11021	临州 › 照夜楼
+spacepath	11028	临州 › 照夜楼
+spacepath	11031	临州 › 照夜楼
+spacepath	11030	临州 › 客栈
+spacepath	11032	临州 › 客栈
+spacepath	11033	临州 › 客栈
+spacepath	11034	临州 › 客栈
+spacepath	11036	临州 › 客栈 › 客栈客房
+spacepath	11040	临州 › 拍卖行
+spacepath	11042	临州 › 拍卖行
+spacepath	11043	临州 › 拍卖行
+spacepath	11045	临州 › 拍卖行 › 拍卖会内场
+spacepath	11046	临州 › 拍卖行
+spacepath	11047	临州 › 拍卖行 › 拍卖会内场
+spacepath	11092	临州 › 拍卖行 › 预览厅
+spacepath	11050	临州 › 杂货铺
+spacepath	11051	临州 › 杂货铺
+spacepath	11060	临州 › 杂货铺
+spacepath	11070	临州 › 百工院
+spacepath	11071	临州 › 百工院
+spacepath	11072	临州 › 百工院
+spacepath	11080	临州 › 戏班后台
+spacepath	11081	临州 › 戏班后台
+spacepath	11099	临州
+spacepath	140	白獠部
+spacepath	14004	白獠部 › 大晶石
+spacepath	14041	白獠部 › 大晶石
+spacepath	14042	白獠部 › 大晶石
+spacepath	14043	白獠部 › 大晶石
+spacepath	14010	白獠部 › 杂货铺
+spacepath	14081	白獠部 › 杂货铺
+spacepath	14082	白獠部 › 杂货铺
+spacepath	14083	白獠部 › 杂货铺
+spacepath	14020	白獠部 › 灵兽栏
+spacepath	14021	白獠部 › 灵兽栏
+spacepath	14022	白獠部 › 灵兽栏
+spacepath	14099	白獠部
+spacepath	150	归鹤镇
+spacepath	15004	归鹤镇 › 客栈大堂
+spacepath	15013	归鹤镇 › 客栈大堂 › 客栈客房
+spacepath	15041	归鹤镇 › 客栈大堂
+spacepath	15042	归鹤镇 › 客栈大堂
+spacepath	15043	归鹤镇 › 客栈大堂
+spacepath	15005	归鹤镇 › 药香街
+spacepath	15051	归鹤镇 › 药香街
+spacepath	15052	归鹤镇 › 药香街
+spacepath	15053	归鹤镇 › 药香街
+spacepath	15006	归鹤镇 › 镇口驿亭
+spacepath	15061	归鹤镇 › 镇口驿亭
+spacepath	15007	归鹤镇 › 杂货铺
+spacepath	15071	归鹤镇 › 杂货铺
+spacepath	15072	归鹤镇 › 杂货铺
+spacepath	15008	归鹤镇 › 镇长家
+spacepath	15081	归鹤镇 › 镇长家
+spacepath	15082	归鹤镇 › 镇长家
+spacepath	15009	归鹤镇 › 茶馆
+spacepath	15091	归鹤镇 › 茶馆
+spacepath	15010	归鹤镇 › 听铃巷居
+spacepath	15011	归鹤镇 › 听铃巷居
+spacepath	15099	归鹤镇
+spacepath	190	玄一门
+spacepath	19001	玄一门 › 大殿
+spacepath	19002	玄一门 › 大殿
+spacepath	19013	玄一门 › 大殿
+spacepath	19017	玄一门 › 大殿
+spacepath	19018	玄一门 › 大殿
+spacepath	19010	玄一门 › 广场
+spacepath	19011	玄一门 › 广场
+spacepath	19012	玄一门 › 广场
+spacepath	19014	玄一门 › 广场
+spacepath	19020	玄一门 › 炼丹房
+spacepath	19021	玄一门 › 炼丹房
+spacepath	19022	玄一门 › 炼丹房 › 玄丹域
+spacepath	19030	玄一门 › 炼器房
+spacepath	19031	玄一门 › 炼器房
+spacepath	19032	玄一门 › 炼器房 › 天工域
+spacepath	19040	玄一门 › 清澜幽筑
+spacepath	19041	玄一门 › 清澜幽筑 › 云嫣
+spacepath	19050	玄一门 › 弟子厢房
+spacepath	19051	玄一门 › 弟子厢房
+spacepath	19052	玄一门 › 弟子厢房
+spacepath	19053	玄一门 › 我的厢房
+spacepath	19055	玄一门 › 我的厢房
+spacepath	19060	玄一门 › 百机堂
+spacepath	19061	玄一门 › 百机堂
+spacepath	19062	玄一门 › 百机堂
+spacepath	19080	玄一门 › 论道阁
+spacepath	19081	玄一门 › 论道阁
+spacepath	19082	玄一门 › 论道阁
+spacepath	19083	玄一门 › 论道阁
+spacepath	19099	玄一门
+spacepath	191	焚天宗
+spacepath	19101	焚天宗 › 大殿
+spacepath	19105	焚天宗 › 大殿
+spacepath	19106	焚天宗 › 大殿
+spacepath	19110	焚天宗 › 广场
+spacepath	19111	焚天宗 › 广场
+spacepath	19112	焚天宗 › 广场
+spacepath	19120	焚天宗 › 炼丹房
+spacepath	19121	焚天宗 › 炼丹房
+spacepath	19122	焚天宗 › 炼丹房 › 玄丹域
+spacepath	19130	焚天宗 › 炼器房
+spacepath	19131	焚天宗 › 炼器房
+spacepath	19132	焚天宗 › 炼器房 › 天工域
+spacepath	19140	焚天宗 › 烬心寝殿
+spacepath	19141	焚天宗 › 烬心寝殿
+spacepath	19150	焚天宗 › 弟子厢房
+spacepath	19151	焚天宗 › 弟子厢房
+spacepath	19152	焚天宗 › 弟子厢房
+spacepath	19153	焚天宗 › 我的厢房
+spacepath	19155	焚天宗 › 我的厢房
+spacepath	19160	焚天宗 › 百机堂
+spacepath	19161	焚天宗 › 百机堂
+spacepath	19162	焚天宗 › 百机堂
+spacepath	19180	焚天宗 › 论道阁
+spacepath	19181	焚天宗 › 论道阁
+spacepath	19182	焚天宗 › 论道阁
+spacepath	19183	焚天宗 › 论道阁
+spacepath	19199	焚天宗
+spacepath	192	镇岳宗
+spacepath	19201	镇岳宗 › 大殿
+spacepath	19202	镇岳宗 › 大殿
+spacepath	19205	镇岳宗 › 大殿
+spacepath	19210	镇岳宗 › 广场
+spacepath	19211	镇岳宗 › 广场
+spacepath	19212	镇岳宗 › 广场
+spacepath	19220	镇岳宗 › 炼丹房
+spacepath	19221	镇岳宗 › 炼丹房
+spacepath	19222	镇岳宗 › 炼丹房 › 玄丹域
+spacepath	19230	镇岳宗 › 炼器房
+spacepath	19231	镇岳宗 › 炼器房
+spacepath	19232	镇岳宗 › 炼器房 › 天工域
+spacepath	19250	镇岳宗 › 弟子厢房
+spacepath	19251	镇岳宗 › 弟子厢房
+spacepath	19252	镇岳宗 › 弟子厢房
+spacepath	19253	镇岳宗 › 我的厢房
+spacepath	19255	镇岳宗 › 我的厢房
+spacepath	19260	镇岳宗 › 百机堂
+spacepath	19261	镇岳宗 › 百机堂
+spacepath	19262	镇岳宗 › 百机堂
+spacepath	19280	镇岳宗 › 论道阁
+spacepath	19281	镇岳宗 › 论道阁
+spacepath	19282	镇岳宗 › 论道阁
+spacepath	19283	镇岳宗 › 论道阁
+spacepath	19290	镇岳宗 › 灵矿场
+spacepath	19299	镇岳宗
+spacepath	193	云芝山
+spacepath	19301	云芝山 › 大殿
+spacepath	19302	云芝山 › 大殿
+spacepath	19310	云芝山 › 广场
+spacepath	19311	云芝山 › 广场
+spacepath	19312	云芝山 › 广场
+spacepath	19315	云芝山 › 广场
+spacepath	19320	云芝山 › 炼丹房
+spacepath	19321	云芝山 › 炼丹房
+spacepath	19322	云芝山 › 炼丹房 › 玄丹域
+spacepath	19330	云芝山 › 炼器房
+spacepath	19331	云芝山 › 炼器房
+spacepath	19332	云芝山 › 炼器房 › 天工域
+spacepath	19340	云芝山 › 灵露暖庐
+spacepath	19341	云芝山 › 灵露暖庐
+spacepath	19342	云芝山 › 灵露暖庐 › 玄丹域
+spacepath	19350	云芝山 › 弟子厢房
+spacepath	19351	云芝山 › 弟子厢房
+spacepath	19352	云芝山 › 弟子厢房
+spacepath	19353	云芝山 › 我的厢房
+spacepath	19355	云芝山 › 我的厢房
+spacepath	19360	云芝山 › 百机堂
+spacepath	19361	云芝山 › 百机堂
+spacepath	19362	云芝山 › 百机堂
+spacepath	19380	云芝山 › 论道阁
+spacepath	19381	云芝山 › 论道阁
+spacepath	19382	云芝山 › 论道阁
+spacepath	19383	云芝山 › 论道阁
+spacepath	19390	云芝山 › 灵药园
+spacepath	19399	云芝山
+spacepath	194	砺剑盟
+spacepath	19401	砺剑盟 › 大殿
+spacepath	19402	砺剑盟 › 大殿
+spacepath	19410	砺剑盟 › 广场
+spacepath	19411	砺剑盟 › 广场
+spacepath	19412	砺剑盟 › 广场
+spacepath	19415	砺剑盟 › 广场
+spacepath	19420	砺剑盟 › 炼丹房
+spacepath	19421	砺剑盟 › 炼丹房
+spacepath	19422	砺剑盟 › 炼丹房 › 玄丹域
+spacepath	19430	砺剑盟 › 炼器房
+spacepath	19431	砺剑盟 › 炼器房
+spacepath	19432	砺剑盟 › 炼器房 › 天工域
+spacepath	19440	砺剑盟 › 桐雪剑室
+spacepath	19441	砺剑盟 › 桐雪剑室
+spacepath	19450	砺剑盟 › 弟子厢房
+spacepath	19451	砺剑盟 › 弟子厢房
+spacepath	19452	砺剑盟 › 弟子厢房
+spacepath	19453	砺剑盟 › 我的厢房
+spacepath	19455	砺剑盟 › 我的厢房
+spacepath	19460	砺剑盟 › 百机堂
+spacepath	19461	砺剑盟 › 百机堂
+spacepath	19462	砺剑盟 › 百机堂
+spacepath	19480	砺剑盟 › 论道阁
+spacepath	19481	砺剑盟 › 论道阁
+spacepath	19482	砺剑盟 › 论道阁
+spacepath	19483	砺剑盟 › 论道阁
+spacepath	19499	砺剑盟
+spacepath	203	青麦村
+spacepath	20301	青麦村 › 客栈大堂
+spacepath	20302	青麦村 › 客栈大堂 › 客栈客房
+spacepath	20309	青麦村 › 客栈大堂
+spacepath	20310	青麦村 › 客栈大堂
+spacepath	20311	青麦村 › 客栈大堂
+spacepath	20320	青麦村 › 麦田埂道
+spacepath	20321	青麦村 › 麦田埂道
+spacepath	20322	青麦村 › 麦田埂道
+spacepath	20323	青麦村 › 麦田埂道
+spacepath	20330	青麦村 › 晒谷场
+spacepath	20331	青麦村 › 晒谷场
+spacepath	20332	青麦村 › 晒谷场
+spacepath	20333	青麦村 › 晒谷场
+spacepath	20340	青麦村 › 主街
+spacepath	20341	青麦村 › 主街
+spacepath	20342	青麦村 › 主街
+spacepath	20343	青麦村 › 主街
+spacepath	20350	青麦村 › 码头
+spacepath	20351	青麦村 › 码头
+spacepath	20352	青麦村 › 码头
+spacepath	20353	青麦村 › 码头
+spacepath	20360	青麦村 › 杂货铺
+spacepath	20361	青麦村 › 杂货铺
+spacepath	20363	青麦村 › 杂货铺
+spacepath	20364	青麦村 › 杂货铺
+spacepath	20370	青麦村 › 村长家
+spacepath	20371	青麦村 › 村长家
+spacepath	20373	青麦村 › 村长家
+spacepath	20399	青麦村
+spacepath	204	凌雪极境
+spacepath	20410	凌雪极境 › 冰湖
+spacepath	20411	凌雪极境 › 冰湖
+spacepath	20420	凌雪极境 › 雪山
+spacepath	20421	凌雪极境 › 雪山
+spacepath	20430	凌雪极境 › 雪中森林
+spacepath	20431	凌雪极境 › 雪中森林
+spacepath	205	雾影古森
+spacepath	20530	雾影古森 › 神树
+spacepath	20531	雾影古森 › 神树
+spacepath	20540	雾影古森 › 森林深处
+spacepath	20541	雾影古森 › 森林深处
+spacepath	20550	雾影古森 › 外围
+spacepath	20551	雾影古森 › 外围
+spacepath	206	银叶苇海
+spacepath	20610	银叶苇海 › 中心岛
+spacepath	20611	银叶苇海 › 中心岛
+spacepath	20620	银叶苇海 › 泥沼地
+spacepath	20621	银叶苇海 › 泥沼地
+spacepath	20630	银叶苇海 › 水纹石滩
+spacepath	207	遗剑冢
+spacepath	20710	遗剑冢 › 剑气罡林
+spacepath	20711	遗剑冢 › 剑气罡林
+spacepath	20720	遗剑冢 › 巨剑场
+spacepath	20721	遗剑冢 › 巨剑场
+spacepath	20730	遗剑冢 › 剑痕矿脉
+spacepath	208	桐栖凤采
+spacepath	20810	桐栖凤采 › 瑶草花海
+spacepath	20811	桐栖凤采 › 瑶草花海
+spacepath	20820	桐栖凤采 › 琼林仙泉
+spacepath	20821	桐栖凤采 › 琼林仙泉
+spacepath	20830	桐栖凤采 › 虹瀑晶台
+spacepath	209	沧浪屿
+spacepath	20910	沧浪屿 › 珊瑚刃礁
+spacepath	20911	沧浪屿 › 珊瑚刃礁
+spacepath	20920	沧浪屿 › 海岛密林
+spacepath	20921	沧浪屿 › 海岛密林
+spacepath	20930	沧浪屿 › 潮蚀晶礁
+spacepath	210	露草坡
+spacepath	21010	露草坡 › 露叶小径
+spacepath	21020	露草坡 › 朝雾花坞
+spacepath	211	白泉滩
+spacepath	21110	白泉滩 › 白石泉眼
+spacepath	21120	白泉滩 › 浮萍浅湾
+spacepath	300	霄舟
+spacepath	10301	霄舟 › 卧室
+spacepath	10302	霄舟 › 修炼室
+spacepath	10303	霄舟 › 观云台
+spacepath	30099	霄舟
+spacepath	310	寄花小筑
+spacepath	10311	寄花小筑 › 卧室
+spacepath	10315	寄花小筑 › 卧室 › 厢房
+spacepath	10312	寄花小筑 › 天工坊
+spacepath	10314	寄花小筑 › 天工坊
+spacepath	10313	寄花小筑 › 沐浴室
+spacepath	31099	寄花小筑
+spacepath	600	重辉谷
+spacepath	10601	重辉谷 › 树林
+spacepath	10602	重辉谷 › 树林
+spacepath	10603	重辉谷 › 山脚
+spacepath	10604	重辉谷 › 山脚
+spacepath	60010	重辉谷 › 密林
+spacepath	60011	重辉谷 › 密林
+spacepath	707	河望镇后山
+spacepath	70710	河望镇后山 › 山脚
+spacepath	70711	河望镇后山 › 山脚
+spacepath	70720	河望镇后山 › 山腰
+spacepath	70721	河望镇后山 › 山腰
+spacepath	70730	河望镇后山 › 山顶
+spacepath	70731	河望镇后山 › 山顶
+spacepath	708	霜泉洞
+spacepath	70810	霜泉洞 › 冷泉眼
+spacepath	70820	霜泉洞 › 凝霜石室
+spacepath	70830	霜泉洞 › 寒潭石台
+spacepath	70831	霜泉洞 › 寒潭石台
+spacepath	709	浮尘石林
+spacepath	70910	浮尘石林 › 黄玉石脊
+spacepath	70920	浮尘石林 › 残阵土坑
+spacepath	71110	桐栖仙径
+spacepath	71111	桐栖仙径
+spacepath	71130	遗骨根堂
+spacepath	71131	遗骨根堂
+spacepath	71140	树心祭台
+spacepath	71141	树心祭台
+spacepath	71150	浊瘤根心
+spacepath	71160	左
+spacepath	71161	左
+spacepath	71170	右
+spacepath	71171	右
+spacepath	71210	归阵门
+spacepath	71220	灵泉龛
+spacepath	71230	藏宝石龛
+spacepath	71240	魂丝碑廊
+spacepath	71250	入门伏兵
+spacepath	71251	入门伏兵
+spacepath	71260	甬道巡逻
+spacepath	71261	甬道巡逻
+spacepath	71270	魂丝岔路
+spacepath	71271	魂丝岔路
+spacepath	71280	断阶廊
+spacepath	71281	断阶廊
+spacepath	71290	傀儡库
+spacepath	71291	傀儡库
+spacepath	71300	古篆墙
+spacepath	71301	古篆墙
+spacepath	71310	石桥槽
+spacepath	71311	石桥槽
+spacepath	74571	石桥槽 › 石桥槽·炼气随机
+spacepath	71320	碎符室
+spacepath	71321	碎符室
+spacepath	74581	碎符室 › 碎符室·炼气随机
+spacepath	71330	铃影廊
+spacepath	71331	铃影廊
+spacepath	74591	铃影廊 › 铃影廊·炼气随机
+spacepath	71340	封门岗
+spacepath	71341	封门岗
+spacepath	74601	封门岗 › 封门岗·炼气随机
+spacepath	71350	符文门卫
+spacepath	71351	符文门卫
+spacepath	71360	铃阵护法
+spacepath	71361	铃阵护法
+spacepath	71370	御魂傀首
+spacepath	71371	御魂傀首
+spacepath	71380	铜铃机关兽
+spacepath	71381	铜铃机关兽
+spacepath	71390	核心殿
+spacepath	71391	核心殿
+spacepath	73110	藤蔓裂界
+spacepath	73120	血门外殿
+spacepath	73121	血门外殿
+spacepath	73140	沉魂回廊
+spacepath	73130	沉魂回廊 › 枯魂阵室
+spacepath	73141	沉魂回廊
+spacepath	73150	残蕴灵泉①
+spacepath	73160	炼魂偏室
+spacepath	73170	枯魂甬道
+spacepath	73171	枯魂甬道
+spacepath	73180	噤声偏厅
+spacepath	73181	噤声偏厅
+spacepath	73190	囚魂笼牢
+spacepath	73191	囚魂笼牢
+spacepath	73200	血枷刑窟
+spacepath	73201	血枷刑窟
+spacepath	73210	噬魂深径
+spacepath	73211	噬魂深径
+spacepath	73220	魂影残忆
+spacepath	73221	魂影残忆
+spacepath	73230	摄魂廊心
+spacepath	73231	摄魂廊心
+spacepath	73240	沁魂玉台
+spacepath	73250	大阵殿
+spacepath	73251	大阵殿
+spacepath	120	砚州
+spacepath	12001	砚州 › 松风别院
+spacepath	12002	砚州 › 松风别院
+spacepath	12004	砚州 › 松风别院
+spacepath	12003	砚州 › 城主府
+spacepath	12024	砚州 › 城主府
+spacepath	12037	砚州 › 城主府
+spacepath	12005	砚州 › 定阵轩
+spacepath	12013	砚州 › 定阵轩
+spacepath	12014	砚州 › 定阵轩
+spacepath	12006	砚州 › 比武场
+spacepath	12052	砚州 › 比武场
+spacepath	12060	砚州 › 比武场
+spacepath	12066	砚州 › 比武场
+spacepath	12090	砚州 › 比武场 › 准备厅
+spacepath	12091	砚州 › 比武场 › 准备厅
+spacepath	12007	砚州 › 炼器铺
+spacepath	12009	砚州 › 炼器铺 › 天工域
+spacepath	12055	砚州 › 炼器铺
+spacepath	12056	砚州 › 炼器铺
+spacepath	12008	砚州 › 医馆
+spacepath	12011	砚州 › 医馆
+spacepath	12057	砚州 › 医馆 › 丹房
+spacepath	12058	砚州 › 医馆 › 丹房
+spacepath	12098	砚州 › 医馆 › 玄丹域
+spacepath	12010	砚州 › 观星书阁
+spacepath	12012	砚州 › 观星书阁
+spacepath	12020	砚州 › 观星台
+spacepath	12030	砚州 › 客栈
+spacepath	12031	砚州 › 客栈 › 客栈客房
+spacepath	12035	砚州 › 客栈
+spacepath	12036	砚州 › 客栈
+spacepath	12038	砚州 › 客栈
+spacepath	12039	砚州 › 拓碑场
+spacepath	12046	砚州 › 拓碑场
+spacepath	12047	砚州 › 拓碑场
+spacepath	12068	砚州 › 拓碑场
+spacepath	12040	砚州 › 拍卖行
+spacepath	12042	砚州 › 拍卖行
+spacepath	12043	砚州 › 拍卖行
+spacepath	12044	砚州 › 拍卖行 › 拍卖会内场
+spacepath	12045	砚州 › 拍卖行 › 拍卖会内场
+spacepath	12050	砚州 › 照夜楼
+spacepath	12051	砚州 › 照夜楼
+spacepath	12053	砚州 › 照夜楼
+spacepath	12069	砚州 › 试器坪
+spacepath	12074	砚州 › 试器坪
+spacepath	12075	砚州 › 试器坪
+spacepath	12070	砚州 › 杂货铺
+spacepath	12071	砚州 › 杂货铺
+spacepath	12072	砚州 › 杂货铺
+spacepath	12073	砚州 › 杂货铺
+spacepath	12080	砚州 › 观微道院
+spacepath	12081	砚州 › 观微道院
+spacepath	12082	砚州 › 观微道院
+spacepath	12083	砚州 › 观微道院
+spacepath	12099	砚州
+spacepath	160	青岚洲
+spacepath	16004	青岚洲 › 客栈大堂
+spacepath	16013	青岚洲 › 客栈大堂 › 客栈客房
+spacepath	16041	青岚洲 › 客栈大堂
+spacepath	16042	青岚洲 › 客栈大堂
+spacepath	16005	青岚洲 › 湖畔集市
+spacepath	16051	青岚洲 › 湖畔集市
+spacepath	16052	青岚洲 › 湖畔集市
+spacepath	16006	青岚洲 › 杂货铺
+spacepath	16061	青岚洲 › 杂货铺
+spacepath	16062	青岚洲 › 杂货铺
+spacepath	16007	青岚洲 › 井渠边
+spacepath	16071	青岚洲 › 井渠边
+spacepath	16008	青岚洲 › 补给站
+spacepath	16081	青岚洲 › 补给站
+spacepath	16082	青岚洲 › 补给站
+spacepath	16009	青岚洲 › 望沙台
+spacepath	16091	青岚洲 › 望沙台
+spacepath	16010	青岚洲 › 梨涡沙庭
+spacepath	16011	青岚洲 › 梨涡沙庭
+spacepath	16020	青岚洲 › 澄泉院
+spacepath	16021	青岚洲 › 澄泉院
+spacepath	16022	青岚洲 › 澄泉院
+spacepath	16023	青岚洲 › 澄泉院
+spacepath	16099	青岚洲
+spacepath	170	雨塘村
+spacepath	17004	雨塘村 › 客栈大堂
+spacepath	17009	雨塘村 › 客栈大堂 › 客栈客房
+spacepath	17041	雨塘村 › 客栈大堂
+spacepath	17042	雨塘村 › 客栈大堂
+spacepath	17005	雨塘村 › 杂货铺
+spacepath	17051	雨塘村 › 杂货铺
+spacepath	17052	雨塘村 › 杂货铺
+spacepath	17006	雨塘村 › 村正院
+spacepath	17061	雨塘村 › 村正院
+spacepath	17062	雨塘村 › 村正院
+spacepath	17007	雨塘村 › 玄一门巡点
+spacepath	17071	雨塘村 › 玄一门巡点
+spacepath	17072	雨塘村 › 玄一门巡点
+spacepath	17008	雨塘村 › 塘边集
+spacepath	17081	雨塘村 › 塘边集
+spacepath	17082	雨塘村 › 塘边集
+spacepath	17010	雨塘村 › 临塘别院
+spacepath	17011	雨塘村 › 临塘别院
+spacepath	17012	雨塘村 › 临塘别院
+spacepath	17020	雨塘村 › 芦岸小筑
+spacepath	17021	雨塘村 › 芦岸小筑
+spacepath	17022	雨塘村 › 芦岸小筑
+spacepath	17099	雨塘村
+spacepath	202	烈砂关
+spacepath	20201	烈砂关 › 客栈大堂
+spacepath	20202	烈砂关 › 客栈大堂 › 客栈客房
+spacepath	20205	烈砂关 › 客栈大堂
+spacepath	20206	烈砂关 › 客栈大堂
+spacepath	20209	烈砂关 › 客栈大堂
+spacepath	20210	烈砂关 › 沙原小院
+spacepath	20211	烈砂关 › 沙原小院
+spacepath	20212	烈砂关 › 沙原小院
+spacepath	20220	烈砂关 › 关前驿道
+spacepath	20222	烈砂关 › 关前驿道
+spacepath	20223	烈砂关 › 关前驿道
+spacepath	20230	烈砂关 › 驼队补给栈
+spacepath	20231	烈砂关 › 驼队补给栈
+spacepath	20232	烈砂关 › 驼队补给栈
+spacepath	20233	烈砂关 › 驼队补给栈
+spacepath	20240	烈砂关 › 主街
+spacepath	20241	烈砂关 › 主街
+spacepath	20242	烈砂关 › 主街
+spacepath	20243	烈砂关 › 主街
+spacepath	20250	烈砂关 › 镇沙望楼
+spacepath	20251	烈砂关 › 镇沙望楼
+spacepath	20252	烈砂关 › 镇沙望楼
+spacepath	20260	烈砂关 › 杂货铺
+spacepath	20261	烈砂关 › 杂货铺
+spacepath	20262	烈砂关 › 杂货铺
+spacepath	20263	烈砂关 › 杂货铺
+spacepath	20270	烈砂关 › 村长家
+spacepath	20271	烈砂关 › 村长家
+spacepath	20272	烈砂关 › 村长家
+spacepath	20280	烈砂关 › 关门烽台
+spacepath	20282	烈砂关 › 关门烽台
+spacepath	20290	烈砂关 › 鸣沙客院
+spacepath	20291	烈砂关 › 鸣沙客院
+spacepath	20292	烈砂关 › 鸣沙客院
+spacepath	20299	烈砂关
+spacepath	212	境海幻都
+spacepath	21210	境海幻都 › 沙埋门
+spacepath	21211	境海幻都 › 沙埋门
+spacepath	21220	境海幻都 › 幻砂宫
+spacepath	21221	境海幻都 › 幻砂宫
+spacepath	21230	境海幻都 › 黄玉阵
+spacepath	213	谛丘
+spacepath	21310	谛丘 › 赤锁径
+spacepath	21311	谛丘 › 赤锁径
+spacepath	21320	谛丘 › 烬巢
+spacepath	21321	谛丘 › 烬巢
+spacepath	21330	谛丘 › 熔纹坑
+spacepath	214	万烬山
+spacepath	21410	万烬山 › 炭岭道
+spacepath	21411	万烬山 › 炭岭道
+spacepath	21420	万烬山 › 灰烬脊
+spacepath	21421	万烬山 › 灰烬脊
+spacepath	21430	万烬山 › 赤土洼
+spacepath	215	乾坤岛
+spacepath	21510	乾坤岛 › 坤脉湾
+spacepath	21520	乾坤岛 › 阴阳坪
+spacepath	21530	乾坤岛 › 灵潮礁
+spacepath	21531	乾坤岛 › 灵潮礁
+spacepath	216	砂鸣岭
+spacepath	21610	砂鸣岭 › 玄砂浅洞
+spacepath	21620	砂鸣岭 › 鸣石斜坡
+spacepath	217	余烬石坳
+spacepath	21710	余烬石坳 › 赤苔岩壁
+spacepath	21720	余烬石坳 › 丹灰石洼
+spacepath	218	黑槐林
+spacepath	21810	黑槐林 › 槐根湿地
+spacepath	21820	黑槐林 › 幽苔湿窟
+spacepath	219	垂根深谷
+spacepath	21910	垂根深谷 › 盘根台
+spacepath	21920	垂根深谷 › 枯荣菌圃
+spacepath	220	幽瘴溪谷
+spacepath	22010	幽瘴溪谷 › 瘴溪石滩
+spacepath	22020	幽瘴溪谷 › 幽火石窟
+spacepath	710	赤岩脉
+spacepath	71010	赤岩脉 › 赤脉山径
+spacepath	71020	赤岩脉 › 熔纹石室
+spacepath	22130	破帷澄门
+spacepath	22140	雾刃天廊
+spacepath	76960	雾刃天廊 › 三才阵室
+spacepath	76970	雾刃天廊 › 三才阵室 › 天枢云室
+spacepath	76980	雾刃天廊 › 三才阵室 › 坤元石室
+spacepath	76990	雾刃天廊 › 三才阵室 › 人和静室
+spacepath	22150	幽雾浮盘
+spacepath	22151	幽雾浮盘
+spacepath	22160	玄链反锁阵
+spacepath	22161	玄链反锁阵
+spacepath	22170	雪焰符核门
+spacepath	22171	雪焰符核门
+spacepath	22180	烬火裂谷
+spacepath	22190	天枢六锁门
+spacepath	22200	护帷前庭
+spacepath	22201	护帷前庭
+spacepath	22230	澄心息泉
+spacepath	22240	护帷兽门
+spacepath	22241	护帷兽门
+spacepath	22250	云枝雾桥
+spacepath	22260	剑痕问心崖
+spacepath	22261	剑痕问心崖
+spacepath	22270	朔北遗窟
+spacepath	22280	断铃兽坞
+spacepath	22281	断铃兽坞
+spacepath	22290	魂火石径
+spacepath	22300	幽魇伏涧
+spacepath	22301	幽魇伏涧
+spacepath	22340	玄纹照壁
+spacepath	22350	古修断殿
+spacepath	22351	古修断殿
+spacepath	71410	潮影剑阵
+spacepath	71411	潮影剑阵
+spacepath	71420	照己台
+spacepath	71421	照己台
+spacepath	71430	承印台
+spacepath	71431	承印台
+spacepath	71440	旧事水壁
+spacepath	71441	旧事水壁
+spacepath	71510	断剑阶
+spacepath	71511	断剑阶
+spacepath	71520	罡风廊
+spacepath	71521	罡风廊
+spacepath	71530	巨剑残座
+spacepath	71531	巨剑残座
+spacepath	71540	裂剑石
+spacepath	71541	裂剑石
+spacepath	71550	沉锋池
+spacepath	71551	沉锋池
+spacepath	71610	雪崩断径
+spacepath	71611	雪崩断径
+spacepath	71620	断冰台
+spacepath	71621	断冰台
+spacepath	71640	冰穴外坡
+spacepath	71641	冰穴外坡
+spacepath	71650	兽痕浅坡①
+spacepath	71660	左
+spacepath	71661	左
+spacepath	71670	右
+spacepath	71671	右
+spacepath	72110	归潮星门
+spacepath	72120	月髓息壳
+spacepath	72130	星贝秘藏
+spacepath	72140	听潮问碑
+spacepath	72150	碎礁潮关
+spacepath	72151	碎礁潮关
+spacepath	72160	盐晶汐道
+spacepath	72161	盐晶汐道
+spacepath	72170	藻海悬阶
+spacepath	72171	藻海悬阶
+spacepath	72180	沉舟经阁
+spacepath	72181	沉舟经阁
+spacepath	72190	珊骨剑林
+spacepath	72191	珊骨剑林
+spacepath	72200	萤潮钟廊
+spacepath	72201	萤潮钟廊
+spacepath	72210	星砂药圃
+spacepath	72211	星砂药圃
+spacepath	72220	地火潮炉
+spacepath	72221	地火潮炉
+spacepath	72230	玄鲸骨窟
+spacepath	72231	玄鲸骨窟
+spacepath	72240	海眼封坛
+spacepath	72241	海眼封坛
+spacepath	72250	镇潮碑庭
+spacepath	72251	镇潮碑庭
+spacepath	72260	蜃楼镜殿
+spacepath	72261	蜃楼镜殿
+spacepath	72270	伏蛟锁台
+spacepath	72271	伏蛟锁台
+spacepath	72280	玄鲸心室
+spacepath	72281	玄鲸心室
+spacepath	72290	沧溟海宫
+spacepath	72291	沧溟海宫
+spacepath	72410	千机洞工房
+spacepath	72411	千机洞工房
+spacepath	72420	两仪衡核心
+spacepath	72421	两仪衡核心
+spacepath	72430	千机洞入口
+spacepath	72440	千机洞机关室
+spacepath	72450	千机洞出口
+spacepath	75210	焦土外阵
+spacepath	75211	焦土外阵
+spacepath	75220	大阵核心
+spacepath	75221	大阵核心
+spacepath	130	天雍
+spacepath	13006	天雍 › 比武场
+spacepath	13052	天雍 › 比武场
+spacepath	13053	天雍 › 比武场
+spacepath	13054	天雍 › 比武场
+spacepath	13090	天雍 › 比武场 › 准备厅
+spacepath	13091	天雍 › 比武场 › 准备厅
+spacepath	13092	天雍 › 比武场
+spacepath	13008	天雍 › 医馆
+spacepath	13011	天雍 › 医馆 › 玄丹域
+spacepath	13057	天雍 › 医馆 › 丹房
+spacepath	13058	天雍 › 医馆 › 丹房
+spacepath	13059	天雍 › 医馆 › 丹房
+spacepath	13010	天雍 › 天街
+spacepath	13012	天雍 › 天街
+spacepath	13013	天雍 › 天街
+spacepath	13019	天雍 › 天街
+spacepath	13020	天雍 › 天枢府
+spacepath	13021	天雍 › 天枢府
+spacepath	13022	天雍 › 天枢府
+spacepath	13023	天雍 › 天枢府
+spacepath	13030	天雍 › 疏灯客舍
+spacepath	13031	天雍 › 客栈 › 客栈客房
+spacepath	13032	天雍 › 疏灯客舍
+spacepath	13035	天雍 › 疏灯客舍
+spacepath	13036	天雍 › 杂货铺
+spacepath	13037	天雍 › 杂货铺
+spacepath	13038	天雍 › 杂货铺
+spacepath	13039	天雍 › 旧阙修器坞
+spacepath	13047	天雍 › 旧阙修器坞
+spacepath	13048	天雍 › 旧阙修器坞
+spacepath	13049	天雍 › 旧阙修器坞
+spacepath	13040	天雍 › 拍卖行
+spacepath	13042	天雍 › 拍卖行
+spacepath	13043	天雍 › 拍卖行
+spacepath	13044	天雍 › 拍卖行 › 拍卖会内场
+spacepath	13045	天雍 › 拍卖行
+spacepath	13046	天雍 › 拍卖行 › 拍卖会内场
+spacepath	13050	天雍 › 客栈
+spacepath	13051	天雍 › 客栈
+spacepath	13055	天雍 › 客栈
+spacepath	13056	天雍 › 客栈
+spacepath	13060	天雍 › 炼器坊
+spacepath	13061	天雍 › 炼器坊
+spacepath	13062	天雍 › 炼器坊
+spacepath	13063	天雍 › 炼器坊
+spacepath	13070	天雍 › 驿台
+spacepath	13071	天雍 › 驿台
+spacepath	13072	天雍 › 驿台
+spacepath	13073	天雍 › 驿台
+spacepath	13099	天雍
+spacepath	180	杏花集
+spacepath	18004	杏花集 › 杂货铺
+spacepath	18005	杏花集 › 杂货铺
+spacepath	18006	杏花集 › 杂货铺
+spacepath	18040	杏花集 › 客栈
+spacepath	18041	杏花集 › 客栈
+spacepath	18042	杏花集 › 客栈
+spacepath	18043	杏花集 › 客栈 › 客栈客房
+spacepath	18050	杏花集 › 杏花市
+spacepath	18051	杏花集 › 杏花市
+spacepath	18052	杏花集 › 杏花市
+spacepath	18053	杏花集 › 杏花市
+spacepath	18060	杏花集 › 花溪茶棚
+spacepath	18061	杏花集 › 花溪茶棚
+spacepath	18062	杏花集 › 花溪茶棚
+spacepath	18064	杏花集 › 花溪茶棚
+spacepath	18070	杏花集 › 杏林溪径
+spacepath	18071	杏花集 › 杏林溪径
+spacepath	18072	杏花集 › 杏林溪径
+spacepath	18080	杏花集 › 集议院
+spacepath	18081	杏花集 › 集议院
+spacepath	18082	杏花集 › 集议院
+spacepath	18083	杏花集 › 集议院
+spacepath	18090	杏花集 › 药栈
+spacepath	18091	杏花集 › 药栈
+spacepath	18092	杏花集 › 药栈
+spacepath	18093	杏花集 › 药栈
+spacepath	18099	杏花集
+spacepath	25590	杏花集 › 紫帘幽楼
+spacepath	25591	杏花集 › 紫帘幽楼
+spacepath	195	凌霜宗
+spacepath	19501	凌霜宗 › 大殿
+spacepath	19502	凌霜宗 › 大殿
+spacepath	19504	凌霜宗 › 大殿
+spacepath	19510	凌霜宗 › 广场
+spacepath	19511	凌霜宗 › 广场
+spacepath	19512	凌霜宗 › 广场
+spacepath	19520	凌霜宗 › 炼丹房
+spacepath	19521	凌霜宗 › 炼丹房
+spacepath	19522	凌霜宗 › 炼丹房 › 玄丹域
+spacepath	19530	凌霜宗 › 炼器房
+spacepath	19531	凌霜宗 › 炼器房
+spacepath	19532	凌霜宗 › 炼器房 › 天工域
+spacepath	19503	凌霜宗 › 霜月寝阁
+spacepath	19540	凌霜宗 › 霜月寝阁
+spacepath	19550	凌霜宗 › 弟子厢房
+spacepath	19551	凌霜宗 › 弟子厢房
+spacepath	19552	凌霜宗 › 弟子厢房
+spacepath	19553	凌霜宗 › 我的厢房
+spacepath	19560	凌霜宗 › 百机堂
+spacepath	19561	凌霜宗 › 百机堂
+spacepath	19562	凌霜宗 › 百机堂
+spacepath	19580	凌霜宗 › 论道阁
+spacepath	19581	凌霜宗 › 论道阁
+spacepath	19582	凌霜宗 › 论道阁
+spacepath	19583	凌霜宗 › 论道阁
+spacepath	19599	凌霜宗
+spacepath	196	曜日阁
+spacepath	19601	曜日阁 › 大殿
+spacepath	19602	曜日阁 › 大殿
+spacepath	19604	曜日阁 › 大殿
+spacepath	19605	曜日阁 › 大殿
+spacepath	19610	曜日阁 › 广场
+spacepath	19611	曜日阁 › 广场
+spacepath	19612	曜日阁 › 广场
+spacepath	19620	曜日阁 › 炼丹房
+spacepath	19621	曜日阁 › 炼丹房
+spacepath	19622	曜日阁 › 炼丹房 › 玄丹域
+spacepath	19630	曜日阁 › 炼器房
+spacepath	19631	曜日阁 › 炼器房
+spacepath	19632	曜日阁 › 炼器房 › 天工域
+spacepath	19650	曜日阁 › 弟子厢房
+spacepath	19651	曜日阁 › 弟子厢房
+spacepath	19652	曜日阁 › 弟子厢房
+spacepath	19653	曜日阁 › 我的厢房
+spacepath	19660	曜日阁 › 百机堂
+spacepath	19661	曜日阁 › 百机堂
+spacepath	19662	曜日阁 › 百机堂
+spacepath	19680	曜日阁 › 论道阁
+spacepath	19681	曜日阁 › 论道阁
+spacepath	19682	曜日阁 › 论道阁
+spacepath	19684	曜日阁 › 论道阁
+spacepath	19699	曜日阁
+spacepath	197	九劫雷狱
+spacepath	19701	九劫雷狱 › 大殿
+spacepath	19702	九劫雷狱 › 大殿
+spacepath	19704	九劫雷狱 › 大殿
+spacepath	19710	九劫雷狱 › 广场
+spacepath	19711	九劫雷狱 › 广场
+spacepath	19712	九劫雷狱 › 广场
+spacepath	19720	九劫雷狱 › 炼丹房
+spacepath	19721	九劫雷狱 › 炼丹房
+spacepath	19722	九劫雷狱 › 炼丹房 › 玄丹域
+spacepath	19730	九劫雷狱 › 炼器房
+spacepath	19731	九劫雷狱 › 炼器房
+spacepath	19732	九劫雷狱 › 炼器房 › 天工域
+spacepath	19750	九劫雷狱 › 弟子厢房
+spacepath	19751	九劫雷狱 › 弟子厢房
+spacepath	19752	九劫雷狱 › 弟子厢房
+spacepath	19753	九劫雷狱 › 我的厢房
+spacepath	19760	九劫雷狱 › 百机堂
+spacepath	19761	九劫雷狱 › 百机堂
+spacepath	19762	九劫雷狱 › 百机堂
+spacepath	19780	九劫雷狱 › 论道阁
+spacepath	19781	九劫雷狱 › 论道阁
+spacepath	19782	九劫雷狱 › 论道阁
+spacepath	19783	九劫雷狱 › 论道阁
+spacepath	19784	九劫雷狱 › 论道阁
+spacepath	19799	九劫雷狱
+spacepath	198	骸谷
+spacepath	19801	骸谷 › 大殿
+spacepath	19802	骸谷 › 大殿
+spacepath	19803	骸谷 › 大殿
+spacepath	19810	骸谷 › 广场
+spacepath	19811	骸谷 › 广场
+spacepath	19812	骸谷 › 广场
+spacepath	19820	骸谷 › 炼丹房
+spacepath	19821	骸谷 › 炼丹房
+spacepath	19822	骸谷 › 炼丹房 › 玄丹域
+spacepath	19823	骸谷 › 炼丹房
+spacepath	19830	骸谷 › 炼器房
+spacepath	19831	骸谷 › 炼器房
+spacepath	19832	骸谷 › 炼器房 › 天工域
+spacepath	19850	骸谷 › 弟子厢房
+spacepath	19851	骸谷 › 弟子厢房
+spacepath	19854	骸谷 › 弟子厢房
+spacepath	19853	骸谷 › 我的厢房
+spacepath	19860	骸谷 › 百机堂
+spacepath	19861	骸谷 › 百机堂
+spacepath	19862	骸谷 › 百机堂
+spacepath	19880	骸谷 › 论道阁
+spacepath	19881	骸谷 › 论道阁
+spacepath	19882	骸谷 › 论道阁
+spacepath	19883	骸谷 › 论道阁
+spacepath	19899	骸谷
+spacepath	199	世乐合欢
+spacepath	19901	世乐合欢 › 大殿
+spacepath	19902	世乐合欢 › 大殿
+spacepath	19903	世乐合欢 › 大殿
+spacepath	19910	世乐合欢 › 广场
+spacepath	19911	世乐合欢 › 广场
+spacepath	19912	世乐合欢 › 广场
+spacepath	19920	世乐合欢 › 炼丹房
+spacepath	19921	世乐合欢 › 炼丹房
+spacepath	19922	世乐合欢 › 炼丹房 › 玄丹域
+spacepath	19930	世乐合欢 › 炼器房
+spacepath	19931	世乐合欢 › 炼器房
+spacepath	19932	世乐合欢 › 炼器房 › 天工域
+spacepath	19950	世乐合欢 › 弟子厢房
+spacepath	19951	世乐合欢 › 弟子厢房
+spacepath	19952	世乐合欢 › 弟子厢房
+spacepath	19953	世乐合欢 › 我的厢房
+spacepath	19960	世乐合欢 › 百机堂
+spacepath	19962	世乐合欢 › 百机堂
+spacepath	19963	世乐合欢 › 百机堂
+spacepath	19980	世乐合欢 › 论道阁
+spacepath	19981	世乐合欢 › 论道阁
+spacepath	19982	世乐合欢 › 论道阁
+spacepath	19983	世乐合欢 › 论道阁
+spacepath	19999	世乐合欢
+spacepath	222	明心石室
+spacepath	22220	故塔林 › 地髓矿脉
+spacepath	223	苍影禁林
+spacepath	22310	苍影禁林 › 盘根隘
+spacepath	22311	苍影禁林 › 盘根隘
+spacepath	22320	苍影禁林 › 苔光林隙
+spacepath	22330	苍影禁林 › 阴栖坪
+spacepath	22331	苍影禁林 › 阴栖坪
+spacepath	22360	苍影禁林 › 影松巢
+spacepath	22361	苍影禁林 › 影松巢
+spacepath	224	黑潮地
+spacepath	22410	黑潮地 › 退潮滩
+spacepath	22411	黑潮地 › 退潮滩
+spacepath	22420	黑潮地 › 墨礁浅滩
+spacepath	22430	黑潮地 › 沉根沼
+spacepath	22431	黑潮地 › 沉根沼
+spacepath	22440	黑潮地 › 黑涡穴
+spacepath	22441	黑潮地 › 黑涡穴
+spacepath	226	尽欢坞
+spacepath	22603	尽欢坞 › 镜花密廊
+spacepath	22604	尽欢坞 › 镜花密廊
+spacepath	22607	尽欢坞 › 镜花密廊
+spacepath	22608	尽欢坞 › 镜花密廊
+spacepath	22602	尽欢坞 › 客栈 › 客栈客房
+spacepath	22610	尽欢坞 › 客栈
+spacepath	22611	尽欢坞 › 客栈
+spacepath	22612	尽欢坞 › 客栈
+spacepath	22613	尽欢坞 › 客栈
+spacepath	22614	尽欢坞 › 沉星玄境
+spacepath	22615	尽欢坞 › 沉星玄境
+spacepath	22620	尽欢坞 › 悬灯黑市
+spacepath	22621	尽欢坞 › 悬灯黑市
+spacepath	22622	尽欢坞 › 悬灯黑市
+spacepath	22624	尽欢坞 › 悬灯黑市
+spacepath	22630	尽欢坞 › 花舟渡
+spacepath	22631	尽欢坞 › 花舟渡
+spacepath	22632	尽欢坞 › 花舟渡
+spacepath	22633	尽欢坞 › 花舟渡
+spacepath	22680	尽欢坞 › 杂货铺
+spacepath	22681	尽欢坞 › 杂货铺
+spacepath	22682	尽欢坞 › 杂货铺
+spacepath	22690	尽欢坞 › 坞主水榭
+spacepath	22691	尽欢坞 › 坞主水榭
+spacepath	22692	尽欢坞 › 坞主水榭
+spacepath	22693	尽欢坞 › 坞主水榭
+spacepath	22699	尽欢坞
+spacepath	229	煞妖泽
+spacepath	22910	煞妖泽 › 泥印径
+spacepath	22911	煞妖泽 › 泥印径
+spacepath	22920	煞妖泽 › 瘴根湿滩
+spacepath	22930	煞妖泽 › 煞雾潭
+spacepath	22931	煞妖泽 › 煞雾潭
+spacepath	230	沉星海
+spacepath	23010	沉星海 › 潮蚀礁
+spacepath	23011	沉星海 › 潮蚀礁
+spacepath	23020	沉星海 › 星砂礁台
+spacepath	23030	沉星海 › 星陨湾
+spacepath	23031	沉星海 › 星陨湾
+spacepath	233	故塔林
+spacepath	23310	故塔林 › 斜塔径
+spacepath	23311	故塔林 › 斜塔径
+spacepath	23320	故塔林 › 坍塔矿基
+spacepath	23330	故塔林 › 沉钟台
+spacepath	23331	故塔林 › 沉钟台
+spacepath	235	青神木
+spacepath	23510	青神木 › 露根泉台
+spacepath	23520	青神木 › 根石幽窟
+spacepath	239	风吼石阵
+spacepath	23910	风吼石阵 › 风蚀矿柱
+spacepath	23920	风吼石阵 › 背风草坳
+spacepath	240	往生花海
+spacepath	24010	往生花海 › 暖粉花径
+spacepath	24020	往生花海 › 冷露花根
+spacepath	241	古渡镇
+spacepath	24103	古渡镇 › 雪松茶棚
+spacepath	24104	古渡镇 › 雪松茶棚
+spacepath	24107	古渡镇 › 雪松茶棚
+spacepath	24108	古渡镇 › 雪松茶棚
+spacepath	24102	古渡镇 › 客栈 › 客栈客房
+spacepath	24110	古渡镇 › 客栈
+spacepath	24111	古渡镇 › 客栈
+spacepath	24112	古渡镇 › 客栈
+spacepath	24113	古渡镇 › 客栈
+spacepath	24120	古渡镇 › 湖畔坊市
+spacepath	24121	古渡镇 › 湖畔坊市
+spacepath	24122	古渡镇 › 湖畔坊市
+spacepath	24123	古渡镇 › 湖畔坊市
+spacepath	24130	古渡镇 › 冰湖问心台
+spacepath	24131	古渡镇 › 冰湖问心台
+spacepath	24132	古渡镇 › 冰湖问心台
+spacepath	24133	古渡镇 › 冰湖问心台
+spacepath	24180	古渡镇 › 杂货铺
+spacepath	24181	古渡镇 › 杂货铺
+spacepath	24182	古渡镇 › 杂货铺
+spacepath	24183	古渡镇 › 杂货铺
+spacepath	24190	古渡镇 › 镇长院
+spacepath	24191	古渡镇 › 镇长院
+spacepath	24192	古渡镇 › 镇长院
+spacepath	24194	古渡镇 › 镇长院
+spacepath	24199	古渡镇
+spacepath	19590	冰殿前阶
+spacepath	19591	冰殿前阶
+spacepath	19592	雪庭回廊
+spacepath	19593	雪庭回廊
+spacepath	19594	冰镜主殿
+spacepath	19595	冰镜主殿
+spacepath	72510	归元台
+spacepath	72520	温脉泉
+spacepath	72530	藏器龛
+spacepath	72540	问痕碑
+spacepath	72550	符箭坡
+spacepath	72551	符箭坡
+spacepath	72560	断脉渠
+spacepath	72561	断脉渠
+spacepath	72570	陨刃滩
+spacepath	72571	陨刃滩
+spacepath	72580	镇卵坪
+spacepath	72581	镇卵坪
+spacepath	72590	余火丹台
+spacepath	72591	余火丹台
+spacepath	72600	霜索桥
+spacepath	72601	霜索桥
+spacepath	72610	缚风林
+spacepath	72611	缚风林
+spacepath	72620	破印隘
+spacepath	72621	破印隘
+spacepath	72630	残雷沟
+spacepath	72631	残雷沟
+spacepath	72640	听风崖
+spacepath	72641	听风崖
+spacepath	72650	折角垣
+spacepath	72651	折角垣
+spacepath	72660	阵车坪
+spacepath	72661	阵车坪
+spacepath	72670	悬翎峡
+spacepath	72671	悬翎峡
+spacepath	72680	露脉坪
+spacepath	72681	露脉坪
+spacepath	72690	悬磬台
+spacepath	72691	悬磬台
+spacepath	72710	御罡道坪
+spacepath	72711	御罡道坪
+spacepath	72720	锁灵重阙
+spacepath	72721	锁灵重阙
+spacepath	72730	玄霄法殿
+spacepath	72731	玄霄法殿
+spacepath	72810	玄津古渡
+spacepath	72811	玄津古渡
+spacepath	72820	蟠龙神木林
+spacepath	72821	蟠龙神木林
+spacepath	72830	归浊玄壑
+spacepath	72831	归浊玄壑
+spacepath	72840	悬印天坛
+spacepath	72841	悬印天坛
+spacepath	72850	锁蛟天渊
+spacepath	72851	锁蛟天渊
+spacepath	72860	镇印残庭
+spacepath	72861	镇印残庭
+spacepath	72870	缚鳞谷
+spacepath	72871	缚鳞谷
+spacepath	72880	云崖遗殿
+spacepath	72881	云崖遗殿
+spacepath	72890	回澜洲
+spacepath	72891	回澜洲
+spacepath	72892	流光石阵
+spacepath	72893	流光石阵
+spacepath	75610	蛇群外滩
+spacepath	75611	蛇群外滩
+spacepath	75620	照夜深潭
+spacepath	75621	照夜深潭
+spacepath	242	欺天茔
+spacepath	24210	欺天茔 › 采集区一
+spacepath	24220	欺天茔 › 采集区二
+spacepath	243	绝命渡
+spacepath	244	无妄川
+spacepath	24410	无妄川 › 采集区一
+spacepath	24420	无妄川 › 采集区二
+spacepath	245	断罪壁
+spacepath	24530	断罪壁 › 刷怪区一
+spacepath	24531	断罪壁 › 刷怪区一
+spacepath	24540	断罪壁 › 刷怪区二
+spacepath	24541	断罪壁 › 刷怪区二
+spacepath	246	绝弃渊
+spacepath	24630	绝弃渊 › 刷怪区一
+spacepath	24631	绝弃渊 › 刷怪区一
+spacepath	24640	绝弃渊 › 刷怪区二
+spacepath	24641	绝弃渊 › 刷怪区二
+spacepath	247	度生祭坛
+spacepath	24710	度生祭坛 › 采集区一
+spacepath	24720	度生祭坛 › 采集区二
+spacepath	24730	度生祭坛 › 刷怪区一
+spacepath	24731	度生祭坛 › 刷怪区一
+spacepath	248	永夜坠谷
+spacepath	24810	永夜坠谷 › 采集区一
+spacepath	24820	永夜坠谷 › 采集区二
+spacepath	249	太清遗冢
+spacepath	24910	太清遗冢 › 采集区一
+spacepath	24930	太清遗冢 › 刷怪区一
+spacepath	24931	太清遗冢 › 刷怪区一
+spacepath	250	天罗死域
+spacepath	25010	天罗死域 › 采集区一
+spacepath	25030	天罗死域 › 刷怪区一
+spacepath	25031	天罗死域 › 刷怪区一
+spacepath	251	太阴尸泽
+spacepath	25130	太阴尸泽 › 刷怪区一
+spacepath	25131	太阴尸泽 › 刷怪区一
+spacepath	25140	太阴尸泽 › 刷怪区二
+spacepath	25141	太阴尸泽 › 刷怪区二
+spacepath	252	逆乱歧路
+spacepath	253	浮生寂灭海
+spacepath	25330	浮生寂灭海 › 刷怪区一
+spacepath	25331	浮生寂灭海 › 刷怪区一
+spacepath	25340	浮生寂灭海 › 刷怪区二
+spacepath	25341	浮生寂灭海 › 刷怪区二
+spacepath	255	冥泉城
+spacepath	25501	冥泉城 › 城门
+spacepath	25513	冥泉城 › 城门
+spacepath	25514	冥泉城 › 城门
+spacepath	25503	冥泉城 › 城主府
+spacepath	25522	冥泉城 › 城主府
+spacepath	25523	冥泉城 › 城主府
+spacepath	25524	冥泉城 › 城主府
+spacepath	25504	冥泉城 › 茶楼
+spacepath	25525	冥泉城 › 茶楼
+spacepath	25526	冥泉城 › 茶楼
+spacepath	25505	冥泉城 › 寻乐坊
+spacepath	25527	冥泉城 › 寻乐坊
+spacepath	25528	冥泉城 › 寻乐坊
+spacepath	25529	冥泉城 › 寻乐坊
+spacepath	25506	冥泉城 › 比武场
+spacepath	25552	冥泉城 › 比武场
+spacepath	25553	冥泉城 › 比武场
+spacepath	25554	冥泉城 › 比武场
+spacepath	25592	冥泉城 › 比武场 › 准备厅
+spacepath	25593	冥泉城 › 比武场 › 准备厅
+spacepath	25507	冥泉城 › 炼器铺
+spacepath	25518	冥泉城 › 炼器铺 › 天工域
+spacepath	25555	冥泉城 › 炼器铺
+spacepath	25556	冥泉城 › 炼器铺
+spacepath	25508	冥泉城 › 医馆
+spacepath	25511	冥泉城 › 医馆
+spacepath	25557	冥泉城 › 医馆
+spacepath	25558	冥泉城 › 医馆
+spacepath	25559	冥泉城 › 医馆
+spacepath	25598	冥泉城 › 医馆 › 玄丹域
+spacepath	25509	冥泉城 › 集市
+spacepath	25561	冥泉城 › 集市
+spacepath	25562	冥泉城 › 集市
+spacepath	25563	冥泉城 › 集市
+spacepath	25510	冥泉城 › 主街
+spacepath	25515	冥泉城 › 主街
+spacepath	25516	冥泉城 › 主街
+spacepath	25517	冥泉城 › 主街
+spacepath	25512	冥泉城 › 码头
+spacepath	25564	冥泉城 › 码头
+spacepath	25565	冥泉城 › 码头
+spacepath	25520	冥泉城 › 外围市集
+spacepath	25530	冥泉城 › 客栈
+spacepath	25531	冥泉城 › 客栈 › 客栈客房
+spacepath	25532	冥泉城 › 客栈
+spacepath	25533	冥泉城 › 客栈
+spacepath	25534	冥泉城 › 客栈
+spacepath	25540	冥泉城 › 拍卖行
+spacepath	25542	冥泉城 › 拍卖行
+spacepath	25543	冥泉城 › 拍卖行
+spacepath	25544	冥泉城 › 拍卖行 › 拍卖会内场
+spacepath	25545	冥泉城 › 拍卖行 › 拍卖会内场
+spacepath	25599	冥泉城
+spacepath	256	朽牙镇
+spacepath	25601	朽牙镇 › 客栈大堂
+spacepath	25602	朽牙镇 › 客栈大堂 › 客栈客房
+spacepath	25605	朽牙镇 › 客栈大堂
+spacepath	25606	朽牙镇 › 客栈大堂
+spacepath	25609	朽牙镇 › 客栈大堂
+spacepath	25640	朽牙镇 › 主街
+spacepath	25641	朽牙镇 › 主街
+spacepath	25642	朽牙镇 › 主街
+spacepath	25643	朽牙镇 › 主街
+spacepath	25650	朽牙镇 › 码头
+spacepath	25651	朽牙镇 › 码头
+spacepath	25652	朽牙镇 › 码头
+spacepath	25653	朽牙镇 › 码头
+spacepath	25660	朽牙镇 › 杂货铺
+spacepath	25661	朽牙镇 › 杂货铺
+spacepath	25662	朽牙镇 › 杂货铺
+spacepath	25663	朽牙镇 › 杂货铺
+spacepath	25670	朽牙镇 › 村长家
+spacepath	25671	朽牙镇 › 村长家
+spacepath	25672	朽牙镇 › 村长家
+spacepath	25673	朽牙镇 › 村长家
+spacepath	25699	朽牙镇
+spacepath	257	森罗鬼市
+spacepath	25701	森罗鬼市 › 客栈大堂
+spacepath	25702	森罗鬼市 › 客栈大堂 › 客栈客房
+spacepath	25705	森罗鬼市 › 客栈大堂
+spacepath	25706	森罗鬼市 › 客栈大堂
+spacepath	25709	森罗鬼市 › 客栈大堂
+spacepath	25710	森罗鬼市 › 安魂乐坊
+spacepath	25740	森罗鬼市 › 主街
+spacepath	25741	森罗鬼市 › 主街
+spacepath	25742	森罗鬼市 › 主街
+spacepath	25743	森罗鬼市 › 主街
+spacepath	25750	森罗鬼市 › 码头
+spacepath	25751	森罗鬼市 › 码头
+spacepath	25752	森罗鬼市 › 码头
+spacepath	25753	森罗鬼市 › 码头
+spacepath	25760	森罗鬼市 › 杂货铺
+spacepath	25761	森罗鬼市 › 杂货铺
+spacepath	25762	森罗鬼市 › 杂货铺
+spacepath	25763	森罗鬼市 › 杂货铺
+spacepath	25770	森罗鬼市 › 村长家
+spacepath	25771	森罗鬼市 › 村长家
+spacepath	25772	森罗鬼市 › 村长家
+spacepath	25773	森罗鬼市 › 村长家
+spacepath	25799	森罗鬼市
+spacepath	24230	乱葬坟冢
+spacepath	24231	乱葬坟冢
+spacepath	24330	幽冥渡口
+spacepath	24331	幽冥渡口
+spacepath	24430	暗河浊滩
+spacepath	24431	暗河浊滩
+spacepath	24830	永夜暗渊
+spacepath	24831	永夜暗渊
+spacepath	25230	错乱迷途
+spacepath	25231	错乱迷途
+spacepath	25410	无生灭度殿
+spacepath	25411	无生灭度殿
+spacepath	25420	无生灭度殿
+spacepath	25421	无生灭度殿
+spacepath	25550	魔市街巷
+spacepath	25551	魔市街巷
+spacepath	25570	混居巷市
+spacepath	25571	混居巷市
+spacepath	25580	血刹斗场
+spacepath	25581	血刹斗场
+spacepath	25610	残巷尸坊
+spacepath	25611	残巷尸坊
+spacepath	25620	缝尸傀坊
+spacepath	25621	缝尸傀坊
+spacepath	25720	幽灯摊集
+spacepath	25721	幽灯摊集
+spacepath	25730	招魂幡道
+spacepath	25731	招魂幡道
+spacepath	35410	无生灭度殿
+spacepath	35411	无生灭度殿
+spacepath	35420	无生灭度殿
+spacepath	35421	无生灭度殿
+spacepath	40910	太清遗冢
+spacepath	40911	太清遗冢
+spacepath	42010	天罗死域
+spacepath	42011	天罗死域
+spacepath	71710	金笼内苑
+spacepath	71711	金笼内苑
+spacepath	71720	荒石洞
+spacepath	71721	荒石洞
+spacepath	71730	荒石洞
+spacepath	71731	荒石洞
+spacepath	71810	木鸢童洞
+spacepath	71811	木鸢童洞
+spacepath	71820	陶偶童洞
+spacepath	71821	陶偶童洞
+spacepath	71830	铜铃童洞
+spacepath	71831	铜铃童洞
+spacepath	71840	圣眷幽院
+spacepath	71841	圣眷幽院
+spacepath	71850	圣眷幽院
+spacepath	71851	圣眷幽院
+spacepath	71910	平舟遗府
+spacepath	71911	平舟遗府
+spacepath	71920	平舟遗府
+spacepath	71921	平舟遗府
+spacepath	72010	封魂石窟
+spacepath	72011	封魂石窟
+spacepath	72020	封魂石窟
+spacepath	72021	封魂石窟
+spacepath	75310	引雷外台
+spacepath	75311	引雷外台
+spacepath	75320	万钧雷台
+spacepath	75321	万钧雷台
+spacepath	75410	吞兵外城
+spacepath	75411	吞兵外城
+spacepath	75420	双侯殿
+spacepath	75421	双侯殿
+spacepath	75430	魔君王座
+spacepath	75431	魔君王座
+spacepath	25810	崇极仙阙
+spacepath	25811	崇极仙阙
+spacepath	25820	崇极仙阙
+spacepath	25821	崇极仙阙
+spacepath	36810	崇极仙阙
+spacepath	36811	崇极仙阙
+spacepath	36820	崇极仙阙
+spacepath	36821	崇极仙阙
+spacepath	99	魔修驻地
+spacepath	200	玄一门
+spacepath	10201	玄一门 › 大殿
+spacepath	10210	玄一门 › 广场
+spacepath	10211	玄一门 › 广场
+spacepath	10212	玄一门 › 广场
+spacepath	10220	玄一门 › 炼丹房
+spacepath	10221	玄一门 › 炼丹房
+spacepath	10222	玄一门 › 炼丹房 › 玄丹域
+spacepath	10230	玄一门 › 炼器房
+spacepath	10231	玄一门 › 炼器房
+spacepath	10240	玄一门 › 厢房大厅
+spacepath	10241	玄一门 › 厢房大厅 › 高清厢房
+spacepath	10242	玄一门 › 厢房大厅 › 蓝光厢房
+spacepath	10243	玄一门 › 厢房大厅
+spacepath	10244	玄一门 › 厢房大厅 › 原画厢房
+spacepath	10250	玄一门 › 执事堂
+spacepath	10251	玄一门 › 执事堂
+spacepath	10260	玄一门 › 藏经阁
+spacepath	10270	玄一门 › 论道阁
+spacepath	10271	玄一门 › 论道阁
+spacepath	500	雪山
+spacepath	900	小重天
+spacepath	18101	小重天 › 议事厅
+spacepath	18102	小重天 › 娱乐室
+spacepath	18103	小重天 › 仙泉
+spacepath	18104	小重天 › 飞舟台
+spacepath	10029	剧情NPC寄存所
+spacepath	22141	雾刃天廊②
+spacepath	22231	澄心息泉②
+spacepath	50001	幽暗甬道
+spacepath	50002	锈蚀兵冢
+spacepath	50003	血祭法阵
+spacepath	50004	清心古井
+spacepath	50005	倾颓残殿
+spacepath	50006	残月渡口
+spacepath	50008	魔深魂摧
+spacepath	50009	隐修道龛
+spacepath	50010	遗迹石块室
+spacepath	50011	遗迹灵石室
+spacepath	50012	遗迹宝箱室
+spacepath	50013	遗迹桌案室
+spacepath	50018	灵泉僵堀
+spacepath	50019	蛛巢暗廊
+spacepath	50020	骨王前殿
+spacepath	50021	鬼烟途道
+spacepath	50022	雾逸暗傅
+spacepath	50023	残阳古殿
+spacepath	50024	垃渊强敌
+spacepath	50025	血镜秘室
+spacepath	50028	炼气小秘宝房·其二
+spacepath	50029	随机事件房·其三
+spacepath	50030	随机事件房·其四
+spacepath	50031	随机事件房·其五
+spacepath	50032	随机事件房·其六
+spacepath	50033	虞千铃
+spacepath	50034	封门石兵
+spacepath	50035	符篆门卫
+spacepath	50036	铃阵护法
+spacepath	50037	铜铃机关兽
+spacepath	50038	筑基小秘宝房·其一
+spacepath	50039	筑基小秘宝房·其二
+spacepath	50040	筑基大秘宝房
+spacepath	50041	藏器龛·小秘宝
+spacepath	50042	藏器龛·小秘宝
+spacepath	50043	藏器龛·大秘宝
+spacepath	50044	元婴小秘宝房·其一
+spacepath	50045	元婴小秘宝房·其二
+spacepath	50046	元婴大秘宝房
+spacepath	71120	桐栖仙径
+spacepath	71450	照己台·负石
+spacepath	71451	照己台·负石
+spacepath	71460	照己台·空相
+spacepath	71461	照己台·空相
+spacepath	71470	承印台·负石路线
+spacepath	71471	承印台·负石路线
+spacepath	71480	承印台·空相路线
+spacepath	71481	承印台·空相路线
+spacepath	71560	罡风廊·断刃
+spacepath	71561	罡风廊·断刃
+spacepath	71651	兽痕浅坡②
+spacepath	71652	兽痕浅坡③
+spacepath	73260	残蕴灵泉②
+spacepath	73910	沉魂回廊（空）
+spacepath	73920	役鬼殿-节点6直达节点7流程占位
+spacepath	73930	噬魂深径（空）
+spacepath	73940	役鬼殿-节点6至节点6.1流程占位①
+spacepath	73950	役鬼殿-节点6至节点6.1流程占位②
+spacepath	73960	役鬼殿-节点6至节点6.1流程占位③
+spacepath	73970	役鬼殿-节点6至节点6.1流程占位④
+spacepath	74110	魂丝碑廊·炼气事件01
+spacepath	74120	魂丝碑廊·炼气事件02
+spacepath	74130	甬道巡逻·炼气事件03
+spacepath	74140	甬道巡逻·炼气事件04
+spacepath	74150	断阶廊·炼气事件05
+spacepath	74160	断阶廊·炼气事件06
+spacepath	74170	魂丝碑廊·事件房07
+spacepath	74180	魂丝碑廊·事件房08
+spacepath	74190	甬道巡逻·事件房09
+spacepath	74200	甬道巡逻·事件房10
+spacepath	74210	断阶廊·事件房11
+spacepath	74220	断阶廊·事件房12
+spacepath	74230	魂丝碑廊·事件房13
+spacepath	74240	魂丝碑廊·事件房14
+spacepath	74250	甬道巡逻·事件房15
+spacepath	74260	甬道巡逻·事件房16
+spacepath	74270	断阶廊·事件房17
+spacepath	74280	断阶廊·事件房18
+spacepath	74290	魂丝碑廊·事件房19
+spacepath	74410	入门伏兵·炼气随机
+spacepath	74411	入门伏兵·炼气随机
+spacepath	74420	甬道巡逻·炼气随机
+spacepath	74421	甬道巡逻·炼气随机
+spacepath	74430	魂丝岔路·炼气随机
+spacepath	74431	魂丝岔路·炼气随机
+spacepath	74440	断阶廊·炼气随机
+spacepath	74441	断阶廊·炼气随机
+spacepath	74450	傀儡库·炼气随机
+spacepath	74451	傀儡库·炼气随机
+spacepath	74460	古篆墙·炼气随机
+spacepath	74461	古篆墙·炼气随机
+spacepath	74470	入门伏兵·新手特殊地图专用
+spacepath	74471	入门伏兵·新手特殊地图专用
+spacepath	74480	甬道巡逻·新手特殊地图专用
+spacepath	74481	甬道巡逻·新手特殊地图专用
+spacepath	74490	魂丝岔路·新手特殊地图专用
+spacepath	74491	魂丝岔路·新手特殊地图专用
+spacepath	74500	断阶廊·新手特殊地图专用
+spacepath	74501	断阶廊·新手特殊地图专用
+spacepath	74510	傀儡库·新手特殊地图专用
+spacepath	74511	傀儡库·新手特殊地图专用
+spacepath	74520	符文门卫·新手特殊地图专用
+spacepath	74521	符文门卫·新手特殊地图专用
+spacepath	74530	石桥槽·新手特殊地图专用
+spacepath	74531	石桥槽·新手特殊地图专用
+spacepath	74540	碎符室·新手特殊地图专用
+spacepath	74541	碎符室·新手特殊地图专用
+spacepath	74550	铃影廊·新手特殊地图专用
+spacepath	74551	铃影廊·新手特殊地图专用
+spacepath	74560	封门岗·新手特殊地图专用
+spacepath	74561	封门岗·新手特殊地图专用
+spacepath	74570	石桥槽·炼气随机
+spacepath	74580	碎符室·炼气随机
+spacepath	74590	铃影廊·炼气随机
+spacepath	74600	封门岗·炼气随机
+spacepath	74610	核心殿·新手特殊地图专用
+spacepath	74611	核心殿·新手特殊地图专用
+spacepath	74620	傀儡库·新手特殊地图空房
+spacepath	74630	石桥槽·新手特殊地图空房
+spacepath	74640	碎符室·新手特殊地图空房
+spacepath	74710	魂丝碑廊·新手事件01
+spacepath	74720	甬道巡逻·新手事件02
+spacepath	74730	断阶廊·新手事件03
+spacepath	74740	魂丝碑廊
+spacepath	74750	藏宝石龛
+spacepath	74760	藏宝石龛
+spacepath	74770	藏宝石龛
+spacepath	74810	符文门卫
+spacepath	74811	符文门卫
+spacepath	74820	铃阵护法
+spacepath	74821	铃阵护法
+spacepath	74830	铜铃机关兽
+spacepath	74831	铜铃机关兽
+spacepath	74910	铃阵护法·新手特殊地图专用
+spacepath	74911	铃阵护法·新手特殊地图专用
+spacepath	74920	铜铃机关兽·新手特殊地图专用
+spacepath	74921	铜铃机关兽·新手特殊地图专用
+spacepath	74930	傀儡库·炼气空房01
+spacepath	74940	傀儡库·炼气空房02
+spacepath	74950	石桥槽·炼气空房01
+spacepath	74960	石桥槽·炼气空房02
+spacepath	74970	碎符室·炼气空房01
+spacepath	74980	碎符室·炼气空房02
+spacepath	74990	灵泉龛·炼气恢复01
+spacepath	75000	灵泉龛·炼气恢复02
+spacepath	75010	灵泉龛·炼气恢复03
+spacepath	75020	入门伏兵·新手特殊地图专用02
+spacepath	75030	甬道巡逻·新手特殊地图专用02
+spacepath	75040	魂丝岔路·新手特殊地图专用02
+spacepath	75050	断阶廊·新手特殊地图专用02
+spacepath	75060	傀儡库·新手特殊地图专用02
+spacepath	75070	石桥槽·新手特殊地图专用02
+spacepath	75080	碎符室·新手特殊地图专用02
+spacepath	75090	铃影廊·新手特殊地图专用02
+spacepath	75100	封门岗·新手特殊地图专用02
+spacepath	75130	符文门卫·新手特殊地图专用02
+spacepath	75140	铃阵护法·新手特殊地图专用02
+spacepath	75150	铜铃机关兽·新手特殊地图专用02
+spacepath	75160	魂丝碑廊·新手特殊地图事件02（Buff+掉落）
+spacepath	75170	甬道巡逻·新手特殊地图事件04（秘宝+掉落）
+spacepath	75180	断阶廊·新手特殊地图事件06（掉落+回血）
+spacepath	75190	藏宝石龛·新手特殊地图秘宝02
+spacepath	75200	藏宝石龛·新手特殊地图秘宝03
+spacepath	75230	藏宝石龛·新手特殊地图秘宝04
+spacepath	75240	灵泉龛·新手特殊地图恢复01
+spacepath	75250	灵泉龛·新手特殊地图恢复02
+spacepath	75260	灵泉龛·新手特殊地图恢复03
+spacepath	75270	灵泉龛·新手特殊地图恢复04
+spacepath	75280	灵泉龛·新手特殊地图恢复05
+spacepath	75290	魂丝碑廊·新手特殊事件专用04
+spacepath	75300	甬道巡逻·新手特殊事件专用05
+spacepath	75500	魂丝碑廊·炼气专属事件-双匣余辉
+spacepath	76010	碎礁潮关·筑基战斗01
+spacepath	76011	碎礁潮关·筑基战斗01 › 入门伏兵
+spacepath	76020	碎礁潮关·筑基战斗02
+spacepath	76021	碎礁潮关·筑基战斗02 › 甬道巡逻
+spacepath	76030	盐晶汐道·筑基战斗01
+spacepath	76031	盐晶汐道·筑基战斗01 › 魂丝岔路
+spacepath	76040	盐晶汐道·筑基战斗02
+spacepath	76041	盐晶汐道·筑基战斗02 › 断阶廊
+spacepath	76050	藻海悬阶·筑基战斗01
+spacepath	76051	藻海悬阶·筑基战斗01 › 傀儡库
+spacepath	76060	藻海悬阶·筑基战斗02
+spacepath	76061	藻海悬阶·筑基战斗02 › 古篆墙
+spacepath	76070	沉舟经阁·筑基战斗01
+spacepath	76071	沉舟经阁·筑基战斗01 › 石桥槽
+spacepath	76080	沉舟经阁·筑基战斗02
+spacepath	76081	沉舟经阁·筑基战斗02 › 碎符室
+spacepath	76090	珊骨剑林·筑基战斗01
+spacepath	76091	珊骨剑林·筑基战斗01 › 铃影廊
+spacepath	76100	珊骨剑林·筑基战斗02
+spacepath	76101	珊骨剑林·筑基战斗02 › 封门岗
+spacepath	76110	萤潮钟廊·筑基战斗01
+spacepath	76111	萤潮钟廊·筑基战斗01 › 入门伏兵·随机房01
+spacepath	76120	萤潮钟廊·筑基战斗02
+spacepath	76121	萤潮钟廊·筑基战斗02 › 甬道巡逻·随机房02
+spacepath	76130	星砂药圃·筑基战斗01
+spacepath	76131	星砂药圃·筑基战斗01 › 魂丝岔路·随机房03
+spacepath	76140	星砂药圃·筑基战斗02
+spacepath	76141	星砂药圃·筑基战斗02 › 断阶廊·随机房04
+spacepath	76150	地火潮炉·筑基战斗01
+spacepath	76151	地火潮炉·筑基战斗01 › 傀儡库·随机房05
+spacepath	76160	地火潮炉·筑基战斗02
+spacepath	76161	地火潮炉·筑基战斗02 › 古篆墙·随机房06
+spacepath	76170	玄鲸骨窟·筑基战斗01
+spacepath	76171	玄鲸骨窟·筑基战斗01 › 石桥槽·随机房07
+spacepath	76180	玄鲸骨窟·筑基战斗02
+spacepath	76181	玄鲸骨窟·筑基战斗02 › 碎符室·随机房08
+spacepath	76190	海眼封坛·筑基战斗01
+spacepath	76191	海眼封坛·筑基战斗01 › 铃影廊·随机房09
+spacepath	76200	听潮问碑·筑基事件01
+spacepath	76210	听潮问碑·筑基事件02
+spacepath	76220	碎礁潮关·筑基事件01
+spacepath	76230	碎礁潮关·筑基事件02
+spacepath	76240	盐晶汐道·筑基事件01
+spacepath	76250	盐晶汐道·筑基事件02
+spacepath	76260	听潮问碑·筑基特殊事件
+spacepath	76270	星贝秘藏·筑基小秘宝01
+spacepath	76280	星贝秘藏·筑基小秘宝02
+spacepath	76290	星贝秘藏·筑基大秘宝
+spacepath	76300	月髓息壳·筑基恢复01
+spacepath	76310	月髓息壳·筑基恢复02
+spacepath	76320	月髓息壳·筑基恢复03
+spacepath	76330	月髓息壳·筑基恢复04
+spacepath	76340	归潮星门·筑基撤离01
+spacepath	76350	归潮星门·筑基撤离02
+spacepath	76360	藻海悬阶·筑基空房01
+spacepath	76370	藻海悬阶·筑基空房02
+spacepath	76380	沉舟经阁·筑基空房01
+spacepath	76390	沉舟经阁·筑基空房02
+spacepath	76400	珊骨剑林·筑基空房01
+spacepath	76410	珊骨剑林·筑基空房02
+spacepath	76420	海眼封坛·筑基战斗02
+spacepath	76430	镇潮碑庭·筑基战斗01
+spacepath	76440	镇潮碑庭·筑基战斗02
+spacepath	76450	蜃楼镜殿·筑基战斗01
+spacepath	76460	蜃楼镜殿·筑基战斗02
+spacepath	76810	伏蛟锁台·筑基精英
+spacepath	76811	伏蛟锁台·筑基精英 › 符文门卫
+spacepath	76820	玄鲸心室·筑基精英
+spacepath	76821	玄鲸心室·筑基精英 › 铃阵护法
+spacepath	76830	御魂傀首
+spacepath	76831	御魂傀首
+spacepath	76840	铜铃机关兽
+spacepath	76841	铜铃机关兽
+spacepath	76850	沧溟海宫·筑基Boss
+spacepath	76851	沧溟海宫·筑基Boss › 核心殿
+spacepath	76910	镇潮碑庭·筑基精英
+spacepath	76920	沧溟海宫·筑基精英
+spacepath	76930	蜃楼镜殿·筑基Boss
+spacepath	76940	萤潮钟廊·筑基空房01
+spacepath	76950	玄鲸心室·筑基Boss
+spacepath	77010	阵车坪
+spacepath	77011	阵车坪 › 入门伏兵
+spacepath	77020	阵车坪
+spacepath	77021	阵车坪 › 甬道巡逻
+spacepath	77030	断脉渠
+spacepath	77031	断脉渠 › 魂丝岔路
+spacepath	77040	断脉渠
+spacepath	77041	断脉渠 › 断阶廊
+spacepath	77050	陨刃滩
+spacepath	77051	陨刃滩 › 傀儡库
+spacepath	77060	折角垣
+spacepath	77061	折角垣 › 古篆墙
+spacepath	77070	折角垣
+spacepath	77071	折角垣 › 石桥槽
+spacepath	77080	陨刃滩
+spacepath	77081	陨刃滩 › 碎符室
+spacepath	77090	镇卵坪
+spacepath	77091	镇卵坪 › 铃影廊
+spacepath	77100	镇卵坪
+spacepath	77101	镇卵坪 › 封门岗
+spacepath	77110	听风崖
+spacepath	77111	听风崖 › 入门伏兵·随机房01
+spacepath	77120	听风崖
+spacepath	77121	听风崖 › 甬道巡逻·随机房02
+spacepath	77130	余火丹台
+spacepath	77131	余火丹台 › 魂丝岔路·随机房03
+spacepath	77140	余火丹台
+spacepath	77141	余火丹台 › 断阶廊·随机房04
+spacepath	77150	霜索桥
+spacepath	77151	霜索桥 › 傀儡库·随机房05
+spacepath	77160	残雷沟
+spacepath	77161	残雷沟 › 古篆墙·随机房06
+spacepath	77170	残雷沟
+spacepath	77171	残雷沟 › 石桥槽·随机房07
+spacepath	77180	霜索桥
+spacepath	77181	霜索桥 › 碎符室·随机房08
+spacepath	77190	缚风林
+spacepath	77191	缚风林 › 铃影廊·随机房09
+spacepath	77200	缚风林
+spacepath	77201	缚风林 › 封门岗·随机房10
+spacepath	77210	破印隘
+spacepath	77211	破印隘 › 入门伏兵·随机房11
+spacepath	77220	破印隘
+spacepath	77221	破印隘 › 甬道巡逻·随机房12
+spacepath	77230	悬翎峡
+spacepath	77231	悬翎峡 › 魂丝岔路·随机房13
+spacepath	77240	悬翎峡
+spacepath	77241	悬翎峡 › 断阶廊·随机房14
+spacepath	77250	破印隘
+spacepath	77251	破印隘 › 傀儡库·随机房15
+spacepath	77260	古篆墙·随机房16
+spacepath	77261	古篆墙·随机房16
+spacepath	77270	石桥槽·随机房17
+spacepath	77271	石桥槽·随机房17
+spacepath	77280	碎符室·随机房18
+spacepath	77281	碎符室·随机房18
+spacepath	77810	露脉坪
+spacepath	77811	露脉坪 › 符文门卫
+spacepath	77820	符箭坡
+spacepath	77821	符箭坡 › 铃阵护法
+spacepath	77830	御魂傀首
+spacepath	77831	御魂傀首
+spacepath	77840	铜铃机关兽
+spacepath	77841	铜铃机关兽
+spacepath	77850	悬磬台
+spacepath	77851	悬磬台 › 核心殿
+spacepath	78010	入门伏兵
+spacepath	78011	入门伏兵
+spacepath	78020	甬道巡逻
+spacepath	78021	甬道巡逻
+spacepath	78030	魂丝岔路
+spacepath	78031	魂丝岔路
+spacepath	78040	断阶廊
+spacepath	78041	断阶廊
+spacepath	78050	傀儡库
+spacepath	78051	傀儡库
+spacepath	78060	古篆墙
+spacepath	78061	古篆墙
+spacepath	78070	石桥槽
+spacepath	78071	石桥槽
+spacepath	78080	碎符室
+spacepath	78081	碎符室
+spacepath	78090	铃影廊
+spacepath	78091	铃影廊
+spacepath	78100	封门岗
+spacepath	78101	封门岗
+spacepath	78110	入门伏兵·随机房01
+spacepath	78111	入门伏兵·随机房01
+spacepath	78120	甬道巡逻·随机房02
+spacepath	78121	甬道巡逻·随机房02
+spacepath	78130	魂丝岔路·随机房03
+spacepath	78131	魂丝岔路·随机房03
+spacepath	78140	断阶廊·随机房04
+spacepath	78141	断阶廊·随机房04
+spacepath	78150	傀儡库·随机房05
+spacepath	78151	傀儡库·随机房05
+spacepath	78160	古篆墙·随机房06
+spacepath	78161	古篆墙·随机房06
+spacepath	78170	石桥槽·随机房07
+spacepath	78171	石桥槽·随机房07
+spacepath	78180	碎符室·随机房08
+spacepath	78181	碎符室·随机房08
+spacepath	78190	铃影廊·随机房09
+spacepath	78191	铃影廊·随机房09
+spacepath	78200	封门岗·随机房10
+spacepath	78201	封门岗·随机房10
+spacepath	78210	入门伏兵·随机房11
+spacepath	78211	入门伏兵·随机房11
+spacepath	78220	甬道巡逻·随机房12
+spacepath	78221	甬道巡逻·随机房12
+spacepath	78230	魂丝岔路·随机房13
+spacepath	78231	魂丝岔路·随机房13
+spacepath	78240	断阶廊·随机房14
+spacepath	78241	断阶廊·随机房14
+spacepath	78250	傀儡库·随机房15
+spacepath	78251	傀儡库·随机房15
+spacepath	78260	古篆墙·随机房16
+spacepath	78261	古篆墙·随机房16
+spacepath	78270	石桥槽·随机房17
+spacepath	78271	石桥槽·随机房17
+spacepath	78280	碎符室·随机房18
+spacepath	78281	碎符室·随机房18
+spacepath	78290	铃影廊·随机房19
+spacepath	78291	铃影廊·随机房19
+spacepath	78300	封门岗·随机房20
+spacepath	78301	封门岗·随机房20
+spacepath	78310	入门伏兵·随机房21
+spacepath	78311	入门伏兵·随机房21
+spacepath	78320	甬道巡逻·随机房22
+spacepath	78321	甬道巡逻·随机房22
+spacepath	78330	魂丝岔路·随机房23
+spacepath	78331	魂丝岔路·随机房23
+spacepath	78340	断阶廊·随机房24
+spacepath	78341	断阶廊·随机房24
+spacepath	78350	入门伏兵·元婴复用01
+spacepath	78351	入门伏兵·元婴复用01
+spacepath	78360	甬道巡逻·元婴复用02
+spacepath	78361	甬道巡逻·元婴复用02
+spacepath	78370	魂丝岔路·元婴复用03
+spacepath	78371	魂丝岔路·元婴复用03
+spacepath	78380	断阶廊·元婴复用04
+spacepath	78381	断阶廊·元婴复用04
+spacepath	78810	符文门卫
+spacepath	78811	符文门卫
+spacepath	78820	铃阵护法
+spacepath	78821	铃阵护法
+spacepath	78830	御魂傀首
+spacepath	78831	御魂傀首
+spacepath	78840	铜铃机关兽
+spacepath	78841	铜铃机关兽
+spacepath	78850	核心殿
+spacepath	78851	核心殿
+spacepath	79380	残雷沟
+spacepath	79390	残雷沟
+spacepath	79400	断脉渠
+spacepath	79410	断脉渠
+spacepath	79420	陨刃滩
+spacepath	79430	随机事件房·其三
+spacepath	79440	随机事件房·其四
+spacepath	79450	随机事件房·其五
+spacepath	79460	陨刃滩
+spacepath	79470	问痕碑
+spacepath	79480	问痕碑
+spacepath	79490	甬道巡逻·炼气事件04
+spacepath	79500	断阶廊·炼气事件05
+spacepath	79510	断阶廊·炼气事件06
+spacepath	79520	魂丝碑廊·事件房07
+spacepath	79530	魂丝碑廊·事件房08
+spacepath	79540	甬道巡逻·事件房09
+spacepath	79550	甬道巡逻·事件房10
+spacepath	79560	断阶廊·事件房11
+spacepath	79570	断阶廊·事件房12
+spacepath	79580	魂丝碑廊·事件房13
+spacepath	79590	魂丝碑廊·事件房14
+spacepath	79600	甬道巡逻·事件房15
+spacepath	79610	甬道巡逻·事件房16
+spacepath	79620	断阶廊·事件房17
+spacepath	79630	断阶廊·事件房18
+spacepath	79640	魂丝碑廊·事件房19
+spacepath	79700	魂丝碑廊
+spacepath	79710	倾颓残殿
+spacepath	79720	血镜秘室
+spacepath	79730	随机事件房·其三
+spacepath	79740	随机事件房·其四
+spacepath	79750	随机事件房·其五
+spacepath	79760	魂丝碑廊·炼气事件01
+spacepath	79770	魂丝碑廊·炼气事件02
+spacepath	79780	甬道巡逻·炼气事件03
+spacepath	79790	甬道巡逻·炼气事件04
+spacepath	79800	断阶廊·炼气事件05
+spacepath	79810	断阶廊·炼气事件06
+spacepath	79820	魂丝碑廊·事件房07
+spacepath	79830	魂丝碑廊·事件房08
+spacepath	79840	甬道巡逻·事件房09
+spacepath	79850	甬道巡逻·事件房10
+spacepath	79860	断阶廊·事件房11
+spacepath	79870	断阶廊·事件房12
+spacepath	79880	魂丝碑廊·事件房13
+spacepath	79890	魂丝碑廊·事件房14
+spacepath	79900	甬道巡逻·事件房15
+spacepath	79910	甬道巡逻·事件房16
+spacepath	79920	断阶廊·事件房17
+spacepath	79930	断阶廊·事件房18
+spacepath	79940	魂丝碑廊·事件房19
+spacepath	444444	荒野岔口
+spacepath	3002000	三级人物通用承载场景
+spacepath	23530	青神木 › 青萝洞天
+spacepath	23930	风吼石阵 › 藏风石庭
+spacepath	24030	往生花海 › 暖枝花坞
+spacepath	23531	青神木 › 青萝洞天 › 鬼面妖蛛
+spacepath	23532	青神木 › 青萝洞天 › 碧鬃灵猊
+spacepath	23931	风吼石阵 › 藏风石庭 › 玉角乘黄
+spacepath	23932	风吼石阵 › 藏风石庭 › 五尾赤狰
+spacepath	24031	往生花海 › 暖枝花坞 › 赤焰灵貂
+spacepath	24032	往生花海 › 暖枝花坞 › 月华仙鹤
+spacepath	22202	明心石室 › 起居室
+spacepath	22203	明心石室 › 制偶室
+spacepath	22204	明心石室 › 静心室
+spacepath	13081	天雍 › 千相楼
+spacepath	13082	天雍 › 千相楼
+spacepath	13083	天雍 › 千相楼
+spacepath	13084	天雍 › 千相楼
+spacepath	19555	凌霜宗 › 我的厢房
+spacepath	19655	曜日阁 › 我的厢房
+spacepath	19755	九劫雷狱 › 我的厢房
+spacepath	19855	骸谷 › 我的厢房
+spacepath	19955	世乐合欢 › 我的厢房
+spacepath	72740	叩玄云门
+spacepath	72750	藏真秘阁
+spacepath	72760	抱元静庐
+spacepath	72802	万仞天关
+spacepath	72803	凌虚云栈
+spacepath	72804	葬兵天崖
+spacepath	72805	澄元台
+spacepath	72806	归澜泉
+spacepath	72807	星罗坪
+spacepath	72808	藏契石窟
+spacepath	72809	金荻滩
+spacepath	72895	归浊玄壑（2）
+spacepath	72894	凌虚云栈（2）
+spacepath	72896	回澜洲（2）
+spacepath	18107	小重天 › 共修殿
+spacepath	13064	天雍 › 炼器坊 › 天工域
+spacepath	77710	温脉泉
+spacepath	77720	温脉泉
+spacepath	77730	温脉泉
+spacepath	77740	镇卵坪
+spacepath	77750	镇卵坪
+spacepath	77760	余火丹台
+spacepath	77790	余火丹台
+spacepath	77770	温脉泉
+spacepath	77780	归元台
+spacepath	77791	霜索桥
+spacepath	13066	天雍 › 杂货铺
+spacepath	18007	杏花集 › 杂货铺
+spacepath	10316	寄花小筑 › 沐浴室
+spacepath	880001	太虚遗宫
+spacepath	880002	太虚遗宫
+bondvid	100304	9905003	寒玥结缘		19503
+bondvid	193401	9905001	芊儿结缘	洞府有结缘后专属场景；解锁结缘头像	19341
+bondvid	150101	9905007	念乔结缘	洞府有结缘后专属场景；解锁结缘头像；经典造型：经典·风铃、经典·铜铃	15011
+bondvid	120101	9905002	云栖结缘	洞府有结缘后专属场景；解锁结缘头像	12012
+bondvid	194401	9905010	沈桐桐结缘	洞府有结缘后专属场景；解锁结缘头像	19441
+bondvid	100000	9905012	苏倾盏结缘		10005
+bondvid	100111	9905018	纪澜之结缘		10011
+bondvid	100121	9905022	纪小蝶结缘：引灵拂帘		10012
+bondvid	100221	9905021	章籽梦结缘：御风掀帐		10022
+bondvid	110032	9905024	谢锦雪结缘		11023
+bondvid	110201	9905015	莲心结缘		11021
+bondvid	110402	9905011	柳婵结缘		11043
+bondvid	140041	9905016	索雅结缘		14041
+bondvid	150041	9905025	沈秋娘结缘		15041
+bondvid	190102	9905014	李清月结缘		19012
+bondvid	190032	9905026	薛如意结缘		19052
+bondvid	191401	9905004	赤遥结缘	洞府有结缘后专属场景；解锁结缘头像；经典造型：经典·暖阁、经典·凤冠	19141
+bondvid	191803	9905020	灼无衍结缘		19183
+bondvid	160101	9905008	墨巧巧结缘	洞府有结缘后专属场景	16011
+bondvid	202102	9905023	柳画沙结缘		20212
+bondvid	190401	9905009	云嫣结缘：施法唤她	洞府有结缘后专属场景	19041
+bondvid	103112	9905013	窦苞结缘：激起水花		10315
+bondvid	103121	9905017	蓝璟瑜结缘		10314
+bondvid	202301	9905019	梁兑水结缘		20231
+avatar	1	初入仙途	1	初始拥有
+avatar	101	炼气期	1	首次成功达到炼气期后获得。
+avatar	102	筑基期	1	首次成功达到筑基期后获得。
+avatar	103	结丹期	1	首次成功达到结丹期后获得。
+avatar	104	元婴期	1	首次成功达到元婴期后获得。
+avatar	105	化神期	1	首次成功达到化神期后获得。
+avatar	1001	芊儿	2	与芊儿结交好友后获得。
+avatar	1101	芊儿·结缘	2	与芊儿正式结为道侣后获得。
+avatar	1002	念乔	2	与念乔结交好友后获得。
+avatar	1102	念乔·结缘	2	与念乔正式结为道侣后获得。
+avatar	1003	沈桐桐	2	与沈桐桐结交好友后获得。
+avatar	1103	沈桐桐·结缘	2	与沈桐桐正式结为道侣后获得。
+avatar	1004	赤遥	2	与赤遥结交好友后获得。
+avatar	1104	赤遥·结缘	2	与赤遥正式结为道侣后获得。
+avatar	1005	慕云栖	2	与慕云栖结交好友后获得。
+avatar	1105	慕云栖·结缘	2	与慕云栖正式结为道侣后获得。
+avatar	2001	拜入仙门	3	加入任意宗门，成为外门弟子后获得。
+avatar	2002	登堂入室	3	晋升为内门弟子后获得。
+avatar	2003	衣钵真传	3	晋升为真传弟子后获得。
+avatar	2004	宗门柱石	3	晋升为长老后获得。
+avatar	2005	初露头角	3	至少1个城镇的声望达到100后获得。
+avatar	2006	四方景仰	3	4个城镇的声望均达到1500后获得。
+avatar	2007	声传六地	3	至少6个城镇的声望均达到1500后获得。
+avatar	2008	天下皆知	3	至少10个城镇的声望均达到1500后获得。
+avatar	2009	运筹帷幄	3	夺得演武大典冠军后获得。
+avatar	2010	群英之首	3	夺得群英会冠军后获得。
+avatar	2011	剑冠天宗	3	夺得天宗论剑冠军后获得。
+avatar	1201	念乔·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1202	芊儿·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1203	云嫣·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1204	赤遥·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1205	沈桐桐·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1206	慕云栖·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
+avatar	1207	墨巧巧·专属天赋	2	获得这位仙姝的专属红色天赋后解锁
