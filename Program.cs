@@ -1104,7 +1104,13 @@ namespace WorldApartSaveEditor
     // =========================================================================
     // 额外配置数据（misc_db.tsv）
     // =========================================================================
-    public class LayerInfo { public int Id; public string Name; public long NpcExp; public int Realm; public override string ToString() { return Name; } }
+    public class LayerInfo
+    {
+        public int Id; public string Name; public long NpcExp; public int Realm;
+        public int VersionRequired;   // 游戏开放到这一层需要的境界版本（tbcultivatelayer.version_required）
+        public bool IsOpen { get { return MiscDatabase.RealmVersion <= 0 || VersionRequired <= MiscDatabase.RealmVersion; } }
+        public override string ToString() { return IsOpen ? Name : Name + "（本版本未开放）"; }
+    }
     public class RealmInfo { public int Id; public string Name; public int AllyCapacity; }
     public class PillLevelInfo { public int Level; public long Exp; public string Title; public int RequiredLayer; public override string ToString() { return string.Format("{0} 级 · {1}", Level, Title); } }
     public class FurnaceInfo { public int Id; public string Name; public int ItemId; public override string ToString() { return Id + " · " + Name; } }
@@ -1112,6 +1118,10 @@ namespace WorldApartSaveEditor
     public class PassiveInfo { public int Id; public string Name; public int Tier; public List<int> InitSkills = new List<int>(); public int SlotCount; public int BookItemId; }
     public class SkillInfo { public int Id; public string Name; public int AbilityKind; public int Tier; public int BookItemId; }
     public class ForgeLevelInfo { public int Level; public string Title; public long Exp; public int PointReward; public List<int> Unlocks = new List<int>(); public override string ToString() { return string.Format("{0} 级 · {1}", Level, Title); } }
+    // 本命法宝（tbsignatureartifact）：两项温养成长（属性、上限、计数用的统计项）
+    public class SigArtifactInfo { public int Id; public string Name; public int G1Attr; public long G1Cap; public int G1Metric; public int G2Attr; public long G2Cap; public int G2Metric; public string NurtureName; public string G1Desc; public string G2Desc; }
+    // 本命法宝祭炼条目（tbsignatureartifactrefine）
+    public class SigRefineInfo { public int Id; public int ArtifactId; public string Name; public string Effect; public string Condition; public int RequiredRealm; }
     public class ForgeTalentInfo { public int Id; public string Name; public string Desc; public int ReqLevel; public int Cost; public override string ToString() { return string.Format("{0}（{1}级，{2}点）— {3}", Name, ReqLevel, Cost, Desc); } }
 
     public static class MiscDatabase
@@ -1127,6 +1137,10 @@ namespace WorldApartSaveEditor
         public static Dictionary<int, SkillInfo> Skills = new Dictionary<int, SkillInfo>();
         public static List<ForgeLevelInfo> ForgeLevels = new List<ForgeLevelInfo>();
         public static List<ForgeTalentInfo> ForgeTalents = new List<ForgeTalentInfo>();
+        public static Dictionary<int, string> ArtifactTiers = new Dictionary<int, string>();   // 炼器品阶名（tbalchemyscoretier）
+        public static Dictionary<int, SigArtifactInfo> SigArtifacts = new Dictionary<int, SigArtifactInfo>();
+        public static Dictionary<int, SigRefineInfo> SigRefines = new Dictionary<int, SigRefineInfo>();
+        public static int RealmVersion;   // 当前游戏版本开放到的境界版本（tbconstants.version.CURRENT_GAME_REALM_VERSION）
 
         public static void Load(string[] lines)
         {
@@ -1139,7 +1153,20 @@ namespace WorldApartSaveEditor
                 if (!int.TryParse(p[1], out id)) continue;
                 switch (p[0])
                 {
-                    case "layer": Layers.Add(new LayerInfo { Id = id, Name = p[2], NpcExp = p.Length > 3 ? long.Parse(p[3]) : 0, Realm = p.Length > 4 ? int.Parse(p[4]) : 0 }); break;
+                    case "layer": Layers.Add(new LayerInfo { Id = id, Name = p[2], NpcExp = p.Length > 3 ? long.Parse(p[3]) : 0, Realm = p.Length > 4 ? int.Parse(p[4]) : 0, VersionRequired = p.Length > 5 ? int.Parse(p[5]) : 0 }); break;
+                    case "realmver": RealmVersion = id; break;
+                    case "atier": ArtifactTiers[id] = p[2]; break;
+                    case "sigart":
+                        SigArtifacts[id] = new SigArtifactInfo
+                        {
+                            Id = id, Name = p[2], G1Attr = int.Parse(p[3]), G1Cap = long.Parse(p[4]), G1Metric = int.Parse(p[5]),
+                            G2Attr = int.Parse(p[6]), G2Cap = long.Parse(p[7]), G2Metric = int.Parse(p[8]),
+                            NurtureName = p.Length > 9 ? p[9] : "", G1Desc = p.Length > 10 ? p[10] : "", G2Desc = p.Length > 11 ? p[11] : ""
+                        };
+                        break;
+                    case "sigrefine":
+                        SigRefines[id] = new SigRefineInfo { Id = id, ArtifactId = int.Parse(p[2]), Name = p[3], Effect = p[4], Condition = p[5], RequiredRealm = p.Length > 6 ? int.Parse(p[6]) : 0 };
+                        break;
                     case "realm": Realms[id] = new RealmInfo { Id = id, Name = p[2], AllyCapacity = p.Length > 3 ? int.Parse(p[3]) : 0 }; break;
                     case "town": Towns[id] = p[2]; break;
                     case "sect": Sects[id] = p[2]; break;
@@ -1333,6 +1360,7 @@ namespace WorldApartSaveEditor
         private TextBox txtSearchNpc;
         private CheckBox chkOnlyCompanion;
         private CheckBox chkOnlyInSave;
+        private CheckBox chkOnlyDead;
         private ListView lvNpcs;
 
         private Label lblNpcTitle;
@@ -1341,14 +1369,16 @@ namespace WorldApartSaveEditor
 
         private TextBox txtFilterTalent;
         private ComboBox cmbFilterQuality;
-        private CheckBox[] chkSlotEnabled = new CheckBox[4];
+        // NPC 天赋槽数量：炼气/筑基/结丹/元婴/化神各开一个（结丹期版本起最多 5 个）
+        private const int MaxTalentSlots = 5;
+        private CheckBox[] chkSlotEnabled = new CheckBox[MaxTalentSlots];
         // 游戏配置里"固定天赋"的槽位（InitType = 0）不允许修改天赋
-        private bool[] slotFixed = new bool[4];
-        private int[] slotFixedTalentId = new int[4];
-        private bool[] slotFixedInSave = new bool[4];   // 固定槽在存档里是否已经生成
-        private ComboBox[] cmbSlotTalent = new ComboBox[4];
-        private CheckBox[] chkSlotUnlocked = new CheckBox[4];
-        private Label[] lblSlotDesc = new Label[4];
+        private bool[] slotFixed = new bool[MaxTalentSlots];
+        private int[] slotFixedTalentId = new int[MaxTalentSlots];
+        private bool[] slotFixedInSave = new bool[MaxTalentSlots];   // 固定槽在存档里是否已经生成
+        private ComboBox[] cmbSlotTalent = new ComboBox[MaxTalentSlots];
+        private CheckBox[] chkSlotUnlocked = new CheckBox[MaxTalentSlots];
+        private Label[] lblSlotDesc = new Label[MaxTalentSlots];
         private Button btnUnlockAllSlots;
         private Button btnRestoreDefaultSlots;
         private Button btnApplyNpc;
@@ -1368,7 +1398,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.0";
+            Text = "不问凡尘 · 存档修改器 v1.2";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1411,7 +1441,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.0", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.2", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1688,7 +1718,7 @@ namespace WorldApartSaveEditor
             Item("游戏开着时", "右上角会显示\"游戏正在运行\"。这时写入会先弹出提醒；写完要马上在游戏里读取这个存档。");
 
             H2("三、各功能页说明");
-            Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
+            Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
             Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。");
             Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。");
             Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力。");
@@ -1732,6 +1762,9 @@ namespace WorldApartSaveEditor
             chkOnlyInSave = new CheckBox { Text = "仅显示当前存档已生成角色", Location = new Point(190, 42), AutoSize = true, Checked = true };
             chkOnlyInSave.CheckedChanged += (s, e) => RefreshNpcListView();
 
+            chkOnlyDead = new CheckBox { Text = "仅显示已故", Location = new Point(380, 42), AutoSize = true, ForeColor = Color.FromArgb(160, 40, 40) };
+            chkOnlyDead.CheckedChanged += (s, e) => RefreshNpcListView();
+
             lvNpcs = new ListView
             {
                 Location = new Point(10, 70),
@@ -1744,7 +1777,7 @@ namespace WorldApartSaveEditor
                 MultiSelect = false
             };
             lvNpcs.Columns.Add("NPC ID", 68);
-            lvNpcs.Columns.Add("姓名", 78);
+            lvNpcs.Columns.Add("姓名", 112);
             lvNpcs.Columns.Add("称号", 105);
             lvNpcs.Columns.Add("可结缘", 52);
             lvNpcs.Columns.Add("好感", 48);
@@ -1758,9 +1791,9 @@ namespace WorldApartSaveEditor
                 }
             };
 
-            pnlLeft.Controls.AddRange(new Control[] { lblSearch, txtSearchNpc, btnClearSearch, chkOnlyCompanion, chkOnlyInSave, lvNpcs });
+            pnlLeft.Controls.AddRange(new Control[] { lblSearch, txtSearchNpc, btnClearSearch, chkOnlyCompanion, chkOnlyInSave, chkOnlyDead, lvNpcs });
 
-            // 右侧：NPC 天赋详情与 4 槽位编辑
+            // 右侧：NPC 天赋详情与天赋槽编辑
             var pnlRight = split.Panel2;
             pnlRight.Padding = new Padding(12);
             pnlRight.AutoScroll = true;
@@ -1800,7 +1833,7 @@ namespace WorldApartSaveEditor
             var lblFQ = new Label { Text = "品质筛选：", Location = new Point(12, 24), AutoSize = true };
             cmbFilterQuality = new ComboBox { Location = new Point(86, 20), Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbFilterQuality.Items.AddRange(new object[] {
-                "全部品质 (130)",
+                "全部品质 (" + GameDatabase.TalentList.Count + ")",
                 "5 - 仙品·红",
                 "4 - 极品·金",
                 "3 - 上品·紫",
@@ -1818,9 +1851,9 @@ namespace WorldApartSaveEditor
             btnResetFilter.Click += (s, e) => { cmbFilterQuality.SelectedIndex = 0; txtFilterTalent.Text = ""; };
             grpFilter.Controls.AddRange(new Control[] { lblFQ, cmbFilterQuality, lblFK, txtFilterTalent, btnResetFilter });
 
-            // 4 个天赋槽编辑区
+            // 天赋槽编辑区
             int startY = 166;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < MaxTalentSlots; i++)
             {
                 int slotIdx = i;
                 var grpSlot = new GroupBox
@@ -1876,7 +1909,7 @@ namespace WorldApartSaveEditor
             }
 
             // 底部操作按钮：点击后写入选中的存档
-            int btnY = startY + 4 * 94 + 6;
+            int btnY = startY + MaxTalentSlots * 94 + 6;
             btnUnlockAllSlots = new Button
             {
                 Text = "🔓 一键全解锁并直接写入存档",
@@ -1885,7 +1918,7 @@ namespace WorldApartSaveEditor
             };
             btnUnlockAllSlots.Click += (s, e) =>
             {
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < MaxTalentSlots; i++)
                     if (chkSlotEnabled[i].Checked) chkSlotUnlocked[i].Checked = true;
                 ApplyCurrentNpcEditsAndWriteDisk(true);
             };
@@ -1921,10 +1954,18 @@ namespace WorldApartSaveEditor
             btnRealm.Click += (s, e) => SetNpcRealmAndWrite();
             grpRealm.Controls.AddRange(new Control[] { lblLayer, cmbNpcLayer, lblLife, numNpcLifespan, btnRealm });
 
+            // NPC 生死状态 / 复活
+            var grpAlive = new GroupBox { Text = "NPC 生死状态", Location = new Point(12, btnY + 118), Size = new Size(690, 64) };
+            lblNpcAlive = new Label { Text = "—", Location = new Point(14, 28), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
+            chkReviveLifespan = new CheckBox { Text = "同时寿元加成 +100", Location = new Point(250, 26), AutoSize = true, Checked = true };
+            btnReviveNpc = new Button { Text = "复活此 NPC 并写入存档", Location = new Point(420, 21), Size = new Size(200, 30), BackColor = Color.FromArgb(150, 50, 40), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnReviveNpc.Click += (s, e) => ReviveSelectedNpcAndWrite();
+            grpAlive.Controls.AddRange(new Control[] { lblNpcAlive, chkReviveLifespan, btnReviveNpc });
+
             pnlRight.Controls.AddRange(new Control[] {
                 lblNpcTitle, lblIntimacy, numNpcIntimacy, btnMaxIntimacy,
                 txtNpcSheetRef, grpFilter,
-                btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm
+                btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm, grpAlive
             });
 
             RebuildTalentDropdowns();
@@ -2187,6 +2228,21 @@ namespace WorldApartSaveEditor
                         if (cn != null && !string.IsNullOrEmpty(cn.AsString())) entry.CharacterName = cn.AsString();
                         if (rl != null && !string.IsNullOrEmpty(rl.AsString())) entry.RealmText = rl.AsString();
                         if (gt != null && !string.IsNullOrEmpty(gt.AsString())) entry.GameTimeText = gt.AsString();
+
+                        // 结丹期版本起 meta 不再写这两段文字（为 nil），改成存层级 id 和年月日，这里自己拼出来
+                        if (string.IsNullOrEmpty(entry.RealmText))
+                        {
+                            var lid = metaNode.GetMapValue("cultivateLayerId");
+                            int layerId = lid != null ? lid.AsInt32(0) : 0;
+                            var layer = layerId > 0 ? MiscDatabase.Layers.FirstOrDefault(x => x.Id == layerId) : null;
+                            if (layer != null) entry.RealmText = layer.Name;
+                        }
+                        if (string.IsNullOrEmpty(entry.GameTimeText))
+                        {
+                            var gy = metaNode.GetMapValue("gameYear"); var gm = metaNode.GetMapValue("gameMonth"); var gd = metaNode.GetMapValue("gameDay");
+                            if (gy != null && gm != null && gd != null && gy.AsInt32(0) > 0)
+                                entry.GameTimeText = string.Format("第{0}年{1}月{2}日", gy.AsInt32(0), gm.AsInt32(0), gd.AsInt32(0));
+                        }
                     }
                 }
                 catch { }
@@ -2656,7 +2712,7 @@ namespace WorldApartSaveEditor
                 return true;
             }).ToList();
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < MaxTalentSlots; i++)
             {
                 var prev = cmbSlotTalent[i].SelectedItem as TalentInfo;
                 int prevId = prev != null ? prev.Id : -1;
@@ -2701,7 +2757,7 @@ namespace WorldApartSaveEditor
                 lblSlotDesc[slotIdx].Text = "未选择天赋";
                 return;
             }
-            string warn = t.PreviewOnly ? "⚠️ 注意：【敬请期待】为官方未实装占位词条，建议替换为其他正式词条以激活第4槽！" : "";
+            string warn = t.PreviewOnly ? "⚠️ 注意：这是官方未实装的占位天赋（敬请期待 / ？？？），没有效果，建议换成正式天赋！" : "";
             lblSlotDesc[slotIdx].Text = string.Format("效果：{0} {1}", t.Desc, warn);
             lblSlotDesc[slotIdx].ForeColor = t.PreviewOnly ? Color.FromArgb(180, 60, 20) : Color.FromArgb(45, 75, 110);
         }
@@ -2720,6 +2776,8 @@ namespace WorldApartSaveEditor
                 bool inSave = saveNpcMap.ContainsKey(npc.Id);
                 if (onlyInSave && !inSave) continue;
                 if (onlyComp && !npc.CanBeDaoCompanion) continue;
+                int ws = GetNpcWorldStatus(npc.Id);
+                if (chkOnlyDead != null && chkOnlyDead.Checked && ws != NpcWorldStatusDead) continue;
 
                 string saveTalentsSummary = GetNpcSaveTalentsSummary(npc.Id);
                 if (!string.IsNullOrEmpty(kw))
@@ -2735,7 +2793,7 @@ namespace WorldApartSaveEditor
                 int intimacy = GetNpcSaveIntimacy(npc.Id);
                 var item = new ListViewItem(npc.Id.ToString());
                 item.Tag = npc.Id;
-                item.SubItems.Add(npc.Name);
+                item.SubItems.Add(ws == NpcWorldStatusDead ? npc.Name + "（已故）" : npc.Name);
                 item.SubItems.Add(string.IsNullOrEmpty(npc.Title) ? "—" : npc.Title);
                 item.SubItems.Add(npc.CanBeDaoCompanion ? "是" : "否");
                 item.SubItems.Add(inSave ? intimacy.ToString() : "—");
@@ -2743,6 +2801,8 @@ namespace WorldApartSaveEditor
 
                 if (lockedNpcEdits.ContainsKey(npc.Id))
                     item.BackColor = Color.FromArgb(215, 245, 222);
+                if (ws == NpcWorldStatusDead)
+                    item.ForeColor = Color.FromArgb(160, 40, 40);
 
                 lvNpcs.Items.Add(item);
             }
@@ -2802,6 +2862,9 @@ namespace WorldApartSaveEditor
                 string.IsNullOrEmpty(cfg.Title) ? "无称号" : cfg.Title,
                 cfg.Id,
                 cfg.CanBeDaoCompanion ? "可结缘" : "不可结缘");
+            bool isDead = GetNpcWorldStatus(npcId) == NpcWorldStatusDead;
+            if (isDead) lblNpcTitle.Text += " 【已故】";
+            lblNpcTitle.ForeColor = isDead ? Color.FromArgb(160, 40, 40) : Color.FromArgb(25, 65, 120);
 
             txtNpcSheetRef.Text = string.Format(
                 "【参考表原始天赋槽】：{0}\r\n【参考表解锁条件】：{1}",
@@ -2830,7 +2893,7 @@ namespace WorldApartSaveEditor
                             int tid = tidNode != null ? tidNode.AsInt32(0) : 0;
                             var unlNode = s.GetMapValue("unlocked") ?? s.GetMapValue("IsUnlocked");
                             bool unl = unlNode != null && unlNode.AsBool(false);
-                            if (sid >= 1 && sid <= 4 && tid > 0)
+                            if (sid >= 1 && sid <= MaxTalentSlots && tid > 0)
                                 currentSlots[sid] = Tuple.Create(tid, unl);
                         }
                     }
@@ -2839,11 +2902,12 @@ namespace WorldApartSaveEditor
 
             PopulateSlotControls(cfg, currentSlots);
             LoadNpcRealmControls(npcId);
+            LoadNpcAliveControls(npcId);
         }
 
         private void PopulateSlotControls(NpcConfigInfo cfg, Dictionary<int, Tuple<int, bool>> currentSlots)
         {
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < MaxTalentSlots; i++)
             {
                 int slotId = i + 1;
                 var cfgSlot = cfg.Slots.FirstOrDefault(x => x.SlotId == slotId);
@@ -2869,10 +2933,14 @@ namespace WorldApartSaveEditor
                 }
                 else if (cfgSlot != null)
                 {
-                    chkSlotEnabled[i].Checked = true;
-                    int defaultTid = cfgSlot.FixedTalentId > 0 ? cfgSlot.FixedTalentId : 106001;
+                    // 配置里有、但游戏还没生成的槽（NPC 境界还没到）：默认不启用，免得"一键全解锁"顺手塞进去；
+                    // 想提前加，自己勾"启用此槽位"。默认天赋避开这个 NPC 其他槽已用的天赋
+                    chkSlotEnabled[i].Checked = false;
+                    var used = new HashSet<int>(currentSlots.Values.Select(x => x.Item1));
+                    int defaultTid = cfgSlot.FixedTalentId > 0 ? cfgSlot.FixedTalentId
+                        : GameDatabase.TalentList.Where(t => !t.PreviewOnly && !used.Contains(t.Id)).Select(t => t.Id).DefaultIfEmpty(106001).First();
                     SelectTalentInCombo(cmbSlotTalent[i], defaultTid);
-                    chkSlotUnlocked[i].Checked = (slotId == 1);
+                    chkSlotUnlocked[i].Checked = false;
                 }
                 else
                 {
@@ -2887,7 +2955,9 @@ namespace WorldApartSaveEditor
                 if (grp != null)
                 {
                     grp.Text = slotFixed[i] ? string.Format(slotFixedInSave[i] ? "天赋槽 {0}  ■ 固定天赋（游戏设定，不能更换）" : "天赋槽 {0}  ■ 固定天赋（游戏还没生成这个槽，保持不动）", slotId)
-                             : (cfgSlot != null && cfgSlot.InitType == 1 ? string.Format("天赋槽 {0}  ◇ 随机天赋（可自由修改）", slotId) : "天赋槽 " + slotId);
+                             : (cfgSlot != null && cfgSlot.InitType == 1
+                                 ? string.Format(hasSaved ? "天赋槽 {0}  ◇ 随机天赋（可自由修改）" : "天赋槽 {0}  ◇ 随机天赋（游戏还没生成这个槽；要提前加上请勾“启用此槽位”）", slotId)
+                                 : "天赋槽 " + slotId);
                     grp.ForeColor = slotFixed[i] ? Color.FromArgb(150, 90, 20) : SystemColors.ControlText;
                 }
                 UpdateSlotDescLabel(i);
@@ -2922,6 +2992,24 @@ namespace WorldApartSaveEditor
             PopulateSlotControls(cfg, new Dictionary<int, Tuple<int, bool>>());
         }
 
+        // 写好感。max_intimacy 是"好感开关"：还没真正结识的 NPC 是 0，游戏读档时会把好感压到 0 以内，
+        // 所以改成正数好感时要同时把 max_intimacy 打开到 500（和游戏里结识后的值一样）。返回是否有改动。
+        private static bool SetNpcIntimacyNode(MsgPackNode npcNode, int value)
+        {
+            bool changed = false;
+            int v = Math.Min(MaxIntimacy, value);
+            var intNode = npcNode.GetMapValue("intimacy");
+            if (intNode == null) { npcNode.SetMapValue("intimacy", MsgPackNode.CreateInt(v)); changed = true; }
+            else if (intNode.AsInt64(long.MinValue) != v) { intNode.SetIntValue(v); changed = true; }
+            if (v > 0)
+            {
+                var maxNode = npcNode.GetMapValue("max_intimacy");
+                if (maxNode == null) { npcNode.SetMapValue("max_intimacy", MsgPackNode.CreateInt(MaxIntimacy)); changed = true; }
+                else if (maxNode.AsInt64(0) < MaxIntimacy) { maxNode.SetIntValue(MaxIntimacy); changed = true; }
+            }
+            return changed;
+        }
+
         private void ApplyPendingEditToAst(NpcPendingEdit edit, bool applyIntimacy)
         {
             MsgPackNode npcNode;
@@ -2929,16 +3017,7 @@ namespace WorldApartSaveEditor
 
             if (applyIntimacy)
             {
-                // 好感度上限是 500。max_intimacy 在存档里只会是 0 或 500（像个开关），不能去改它
-                int newIntimacy = Math.Min(MaxIntimacy, edit.Intimacy);
-                var intNode = npcNode.GetMapValue("intimacy");
-                if (intNode == null || intNode.AsInt32(int.MinValue) != newIntimacy)
-                {
-                    if (intNode != null)
-                        intNode.SetIntValue(newIntimacy);
-                    else
-                        npcNode.SetMapValue("intimacy", MsgPackNode.CreateInt(newIntimacy));
-                }
+                SetNpcIntimacyNode(npcNode, edit.Intimacy);
             }
 
             var talentNode = npcNode.GetMapValue("talent");
@@ -2980,6 +3059,10 @@ namespace WorldApartSaveEditor
                 newSlotsList.Add(slotMap);
             }
 
+            // 界面只管 1..MaxTalentSlots 号槽；存档里更高编号的槽（以后游戏再加的）原样保留，不能丢
+            foreach (var kv in oldSlots.OrderBy(x => x.Key))
+                if (kv.Key > MaxTalentSlots) newSlotsList.Add(kv.Value);
+
             if (talentNode == null || talentNode.Kind != MsgPackKind.Map)
             {
                 talentNode = MsgPackNode.CreateMap();
@@ -3015,7 +3098,7 @@ namespace WorldApartSaveEditor
                 Intimacy = (int)numNpcIntimacy.Value
             };
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < MaxTalentSlots; i++)
             {
                 TalentInfo t;
                 if (slotFixed[i])
@@ -3634,7 +3717,9 @@ namespace WorldApartSaveEditor
             };
             lblPillGrade = new Label { Text = "丹药品级：", AutoSize = true, Location = new Point(2, 106), Visible = false };
             cmbPillGrade = new ComboBox { Location = new Point(80, 102), Width = 80, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
-            cmbPillGrade.Items.AddRange(new object[] { "凡品", "仙品", "神品" });
+            // 游戏现在的丹药品级叫法：存档 grade 1/2/3 = 玄阶 / 地阶 / 天阶（以前叫凡品 / 仙品 / 神品）。
+            // 更高的"神阶"存档值没验证过，不提供添加
+            cmbPillGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶" });
             cmbPillGrade.SelectedIndex = 0;
             lblNote.Text = "说明：已炼制的法宝（带词条）、本命法宝、虚拟物品、机关道具，以及没有学习效果的功法/没有丹方的丹药不能添加。";
             pnlRightBottom.Controls.AddRange(new Control[] { lblItemDesc, lblAddCnt, numAddCount, btnAdd, btnStone1, btnStone2, lblPillGrade, cmbPillGrade, lblNote });
@@ -3799,6 +3884,29 @@ namespace WorldApartSaveEditor
             lblStatus.Text = string.Format("✅ 已把这一格的数量改为 {0:N0}，并写入 [{1}]。", newCount, currentSlot.SlotName);
         }
 
+        // 结丹期版本（内容版本 7）起，游戏给背包里每一格都写一个 npc_craft（目前都是 nil）。
+        // 跟着存档走：这个存档的背包里已经有这个字段，新加的格子才补上；旧版本存档不加
+        private static bool BagUsesNpcCraft(MsgPackNode items)
+        {
+            if (items == null || items.ArrayItems == null) return false;
+            foreach (var cell in items.ArrayItems)
+            {
+                if (cell.Kind != MsgPackKind.Array || cell.ArrayItems == null || cell.ArrayItems.Count < 2) continue;
+                var m = cell.ArrayItems[1];
+                if (m.Kind == MsgPackKind.Map && m.MapEntries != null && m.MapEntries.Any(kv => kv.Key.Kind == MsgPackKind.String && kv.Key.StrVal == "npc_craft"))
+                    return true;
+            }
+            return false;
+        }
+
+        // npc_craft 的位置跟游戏一致：功法/心法书（格式 5）排在最前面，其他格式排在专属字段之后、item_id 之前
+        private static void AddFormatFieldsWithNpcCraft(MsgPackNode m, ItemInfo info, int pillGrade, bool useNpcCraft)
+        {
+            if (useNpcCraft && info.Format == 5) m.SetMapValue("npc_craft", CreateNil());
+            AddFormatSpecificFields(m, info, pillGrade);
+            if (useNpcCraft && info.Format != 5) m.SetMapValue("npc_craft", CreateNil());
+        }
+
         // 各种存档格式的专属字段（顺序与游戏存档一致，已用真实样本核对）
         private static void AddFormatSpecificFields(MsgPackNode m, ItemInfo info, int pillGrade)
         {
@@ -3935,11 +4043,12 @@ namespace WorldApartSaveEditor
                 }
 
                 long nowMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                bool useNpcCraft = BagUsesNpcCraft(items);
                 while (remaining > 0)
                 {
                     long c = Math.Min(max, remaining);
                     var m = MsgPackNode.CreateMap();
-                    AddFormatSpecificFields(m, info, pillGrade);
+                    AddFormatFieldsWithNpcCraft(m, info, pillGrade, useNpcCraft);
                     m.SetMapValue("item_id", MsgPackNode.CreateInt(info.Id));
                     m.SetMapValue("count", MsgPackNode.CreateInt(c));
                     m.SetMapValue("is_new", MsgPackNode.CreateBool(true));
@@ -3984,7 +4093,18 @@ namespace WorldApartSaveEditor
         private long selectedArtifactUid = -1;
         private int selectedArtifactAttrCount = 0;
         private int selectedArtifactAffixCount = 0;
-        private static readonly string[] TierNames = { "", "凡阶", "玄阶", "地阶", "天阶" };
+        // 炼器品阶名：从游戏表 tbalchemyscoretier 读（misc_db 的 atier 段），游戏改名时重新生成数据即可
+        private static string[] TierNames
+        {
+            get
+            {
+                int max = MiscDatabase.ArtifactTiers.Count > 0 ? MiscDatabase.ArtifactTiers.Keys.Max() : 4;
+                var arr = new string[max + 1];
+                arr[0] = "";
+                for (int i = 1; i <= max; i++) { string n; arr[i] = MiscDatabase.ArtifactTiers.TryGetValue(i, out n) ? n : ("第" + i + "阶"); }
+                return arr;
+            }
+        }
 
         private void BuildArtifactTab(TabPage tab)
         {
@@ -4074,14 +4194,17 @@ namespace WorldApartSaveEditor
             var grpTier = new GroupBox { Text = "品阶 && 词条槽（单独写入）", Location = new Point(12, 544), Size = new Size(700, 64) };
             var lblTier = new Label { Text = "品阶：", Location = new Point(14, 28), AutoSize = true };
             cmbArtTier = new ComboBox { Location = new Point(60, 24), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbArtTier.Items.AddRange(new object[] { "凡阶", "玄阶", "地阶", "天阶" });
+            cmbArtTier.Items.AddRange(TierNames.Skip(1).Cast<object>().ToArray());
             var btnTier = new Button { Text = "改品阶（重设主属性和评分）", Location = new Point(160, 21), Size = new Size(230, 30) };
             btnTier.Click += (s, e) => SetArtifactTierAndWrite();
             var btnAddAffix = new Button { Text = "➕ 加一条词条槽（最多 3 条）", Location = new Point(400, 21), Size = new Size(220, 30) };
             btnAddAffix.Click += (s, e) => AddArtifactAffixSlotAndWrite();
             grpTier.Controls.AddRange(new Control[] { lblTier, cmbArtTier, btnTier, btnAddAffix });
 
-            pnlRight.Controls.AddRange(new Control[] { lblArtTitle, grpAttr, grpAffix, chkArtAllowOutOfRange, lblArtPending, chkArtClearPending, btnApply, lblNote, grpTier });
+            var grpSig = new GroupBox { Text = "🔮 本命法宝（只读：本版本新系统，先只显示状态，不改存档）", Location = new Point(12, 618), Size = new Size(700, 250) };
+            txtSigArt = new TextBox { Location = new Point(12, 22), Size = new Size(676, 218), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(250, 250, 242) };
+            grpSig.Controls.Add(txtSigArt);
+            pnlRight.Controls.AddRange(new Control[] { lblArtTitle, grpAttr, grpAffix, chkArtAllowOutOfRange, lblArtPending, chkArtClearPending, btnApply, lblNote, grpTier, grpSig });
             tab.Controls.Add(split);
             SetArtifactEditorEnabled(false);
         }
@@ -4134,8 +4257,82 @@ namespace WorldApartSaveEditor
             return a.DescTemplate.Replace("{0}", v.ToString("0.##"));
         }
 
+        // ---------------- 本命法宝（只读） ----------------
+        //   playerModel.signature_artifact：
+        //     signature_artifact_id         当前本命法宝的物品 ID（nil = 还没选）
+        //     signature_nurture_counts      {统计项: 次数}，温养两项成长按各自的统计项累计（没选之前也会记）
+        //     signature_refine_unlocked / signature_refine_ids   已解锁 / 已祭炼的祭炼条目
+        //     signature_change_cooldown_until_units             更换冷却（游戏时间单位，0 = 没有冷却）
+        //   成长数值由游戏按次数实时换算，存档里只有次数，所以这里不显示换算后的属性
+        private TextBox txtSigArt;
+
+        private void RefreshSignatureArtifactUI()
+        {
+            if (txtSigArt == null) return;
+            var pm = GetPlayerModelNode();
+            var sa = pm != null ? pm.GetMapValue("signature_artifact") : null;
+            if (sa == null || sa.Kind != MsgPackKind.Map) { txtSigArt.Text = "这个存档里没有本命法宝数据（游戏版本较旧，或者还没进入结丹期）。"; return; }
+            var sb = new StringBuilder();
+            var idNode = sa.GetMapValue("signature_artifact_id");
+            int aid = idNode != null && idNode.Kind != MsgPackKind.Nil ? idNode.AsInt32(0) : 0;
+            SigArtifactInfo cur;
+            MiscDatabase.SigArtifacts.TryGetValue(aid, out cur);
+            if (aid <= 0)
+                sb.AppendLine("当前本命法宝：还没选择（达到结丹期后去天雍炼器坊找樊青萝，完成支线后可从四件里选一件）");
+            else
+                sb.AppendLine(string.Format("当前本命法宝：{0}（{1}）", cur != null ? cur.Name : "未知", aid));
+
+            // 温养次数
+            var counts = new Dictionary<int, long>();
+            var cn = sa.GetMapValue("signature_nurture_counts");
+            if (cn != null && cn.Kind == MsgPackKind.Map) foreach (var kv in cn.MapEntries) counts[kv.Key.AsInt32(0)] = kv.Value.AsInt64(0);
+            Func<int, long> cnt = m => { long v; return counts.TryGetValue(m, out v) ? v : 0; };
+            sb.AppendLine();
+            if (cur != null)
+            {
+                sb.AppendLine(string.Format("温养「{0}」：", cur.NurtureName));
+                sb.AppendLine(string.Format("  · {0}（{1}，上限 +{2}）：已累计 {3} 次", cur.G1Desc, GameDatabase.AttrName(cur.G1Attr), cur.G1Cap, cnt(cur.G1Metric)));
+                sb.AppendLine(string.Format("  · {0}（{1}，上限 +{2}）：已累计 {3} 次", cur.G2Desc, GameDatabase.AttrName(cur.G2Attr), cur.G2Cap, cnt(cur.G2Metric)));
+            }
+            else
+            {
+                sb.AppendLine("温养次数（选之前就会累计，选哪件就用哪件对应的两项）：");
+                foreach (var a in MiscDatabase.SigArtifacts.Values.Where(x => x.G1Metric > 0).OrderBy(x => x.Id))
+                    sb.AppendLine(string.Format("  · {0}「{1}」：{2} {3} 次（{4}，上限 +{5}）；{6} {7} 次（{8}，上限 +{9}）",
+                        a.Name, a.NurtureName, a.G1Desc, cnt(a.G1Metric), GameDatabase.AttrName(a.G1Attr), a.G1Cap,
+                        a.G2Desc, cnt(a.G2Metric), GameDatabase.AttrName(a.G2Attr), a.G2Cap));
+            }
+
+            // 祭炼
+            Func<string, List<long>> ids = k => { var n = sa.GetMapValue(k); var l = new List<long>(); if (n != null && n.Kind == MsgPackKind.Array) foreach (var x in n.ArrayItems) l.Add(x.AsInt64(0)); return l; };
+            var unlocked = ids("signature_refine_unlocked");
+            var refined = ids("signature_refine_ids");
+            sb.AppendLine();
+            if (cur != null)
+            {
+                sb.AppendLine("祭炼：");
+                foreach (var r in MiscDatabase.SigRefines.Values.Where(x => x.ArtifactId == cur.Id).OrderBy(x => x.Id))
+                {
+                    string st = refined.Contains(r.Id) ? "✔ 已祭炼" : unlocked.Contains(r.Id) ? "◇ 已解锁" : "🔒 未解锁";
+                    sb.AppendLine(string.Format("  {0}  {1}：{2}　（条件：{3}）", st, r.Name, r.Effect, r.Condition));
+                }
+            }
+            else if (unlocked.Count + refined.Count > 0)
+                sb.AppendLine(string.Format("祭炼：已解锁 {0} 条，已祭炼 {1} 条", unlocked.Count, refined.Count));
+            else
+                sb.AppendLine("祭炼：还没有解锁的条目");
+
+            var cd = sa.GetMapValue("signature_change_cooldown_until_units");
+            long cdv = cd != null ? cd.AsInt64(0) : 0;
+            var bonds = ids("signature_nurture_bonds");
+            sb.AppendLine();
+            sb.AppendLine(string.Format("更换冷却：{0}　|　温养已结缘的人数：{1}", cdv > 0 ? "冷却中（游戏规则：更换后 36 个月内不能再换）" : "没有冷却", bonds.Count));
+            txtSigArt.Text = sb.ToString();
+        }
+
         private void RefreshArtifactList()
         {
+            RefreshSignatureArtifactUI();
             if (lvArtifacts == null) return;
             long keep = selectedArtifactUid;
             lvArtifacts.BeginUpdate();
@@ -4232,7 +4429,7 @@ namespace WorldApartSaveEditor
             chkArtClearPending.Visible = pendingCount > 0;
 
             SetArtifactEditorEnabled(crafted);
-            if (cmbArtTier != null) cmbArtTier.SelectedIndex = crafted && tier >= 1 && tier <= 4 ? tier - 1 : -1;
+            if (cmbArtTier != null) cmbArtTier.SelectedIndex = crafted && tier >= 1 && tier <= cmbArtTier.Items.Count ? tier - 1 : -1;
         }
 
         private void ApplyArtifactEdits()
@@ -4850,13 +5047,14 @@ namespace WorldApartSaveEditor
                 if (u != null && u.AsInt64(0) >= nextUid) nextUid = u.AsInt64(0) + 1;
             }
             long nowMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+            bool useNpcCraft = BagUsesNpcCraft(items);
             long remaining = amount;
             int guard = 0;
             while (remaining > 0 && guard++ < MaxNewStacksPerAdd)
             {
                 long c = Math.Min(max, remaining);
                 var m = MsgPackNode.CreateMap();
-                AddFormatSpecificFields(m, info, pillGrade);
+                AddFormatFieldsWithNpcCraft(m, info, pillGrade, useNpcCraft);
                 m.SetMapValue("item_id", MsgPackNode.CreateInt(info.Id));
                 m.SetMapValue("count", MsgPackNode.CreateInt(c));
                 m.SetMapValue("is_new", MsgPackNode.CreateBool(true));
@@ -5084,6 +5282,161 @@ namespace WorldApartSaveEditor
             lblStatus.Text = string.Format("✅ 已删除【{0}】×{1:N0}，并写入 [{2}]。", name, cnt, currentSlot.SlotName);
         }
 
+        // ---------------- NPC 生死状态 / 复活 ----------------
+        // 存档里每个 NPC 有 worldStatus：0 = 存活，1 = 尚未现世（还没开放地区里的路人），2 = 已故
+        // 死亡后：worldStatus 改为 2；和玩家的关系从关系名单移到 playerModel.npc_relation.deceased_relations；
+        //         被玩家击杀的还会在根节点 killedNpcPassiveEventRecords 留一条记录
+        // relation_type 取自游戏的 NpcRelationType 枚举：1 道侣、2 师父、3 徒弟、4 好友、5 仇敌
+        private const int NpcWorldStatusAlive = 0;
+        private const int NpcWorldStatusDead = 2;
+        private Label lblNpcAlive;
+        private CheckBox chkReviveLifespan;
+        private Button btnReviveNpc;
+
+        private int GetNpcWorldStatus(int npcId)
+        {
+            MsgPackNode npc;
+            if (!saveNpcMap.TryGetValue(npcId, out npc)) return -1;
+            var ws = npc.GetMapValue("worldStatus");
+            return ws != null ? ws.AsInt32(0) : 0;
+        }
+
+        private static string NpcRelationTypeName(long t)
+        {
+            switch (t)
+            {
+                case 1: return "道侣";
+                case 2: return "师父";
+                case 3: return "徒弟";
+                case 4: return "好友";
+                case 5: return "仇敌";
+                default: return "关系类型 " + t;
+            }
+        }
+
+        private static bool IsDeceasedEntryOf(MsgPackNode e, int npcId)
+        {
+            if (e == null || e.Kind != MsgPackKind.Map) return false;
+            var id = e.GetMapValue("npc_id");
+            return id != null && id.AsInt64(0) == npcId;
+        }
+
+        private List<long> GetDeceasedRelationTypes(int npcId)
+        {
+            var res = new List<long>();
+            var rel = GetRelationNode();
+            var dec = rel != null ? rel.GetMapValue("deceased_relations") : null;
+            if (dec == null || dec.Kind != MsgPackKind.Array || dec.ArrayItems == null) return res;
+            foreach (var e in dec.ArrayItems)
+            {
+                if (!IsDeceasedEntryOf(e, npcId)) continue;
+                var t = e.GetMapValue("relation_type");
+                res.Add(t != null ? t.AsInt64(0) : 0);
+            }
+            return res;
+        }
+
+        private void LoadNpcAliveControls(int npcId)
+        {
+            if (lblNpcAlive == null) return;
+            int ws = GetNpcWorldStatus(npcId);
+            bool dead = ws == NpcWorldStatusDead;
+            btnReviveNpc.Enabled = dead;
+            chkReviveLifespan.Enabled = dead;
+            if (ws < 0) { lblNpcAlive.Text = "不在当前存档"; lblNpcAlive.ForeColor = Color.Gray; return; }
+            if (ws == NpcWorldStatusAlive) { lblNpcAlive.Text = "✔ 存活"; lblNpcAlive.ForeColor = Color.FromArgb(20, 110, 50); return; }
+            if (dead)
+            {
+                var types = GetDeceasedRelationTypes(npcId);
+                lblNpcAlive.Text = "✝ 已故" + (types.Count > 0 ? "（生前是你的" + string.Join("、", types.Select(NpcRelationTypeName)) + "）" : "");
+                lblNpcAlive.ForeColor = Color.FromArgb(160, 40, 40);
+                return;
+            }
+            lblNpcAlive.Text = ws == 1 ? "尚未现世（所在地区还没开放）" : "未知状态 " + ws;
+            lblNpcAlive.ForeColor = Color.Gray;
+        }
+
+        private void ReviveSelectedNpcAndWrite()
+        {
+            if (currentSlot == null || selectedNpcId <= 0) return;
+            int nid = selectedNpcId;
+            string name = NpcName(nid);
+            ReloadIfDiskChanged();
+            MsgPackNode npc;
+            if (!saveNpcMap.TryGetValue(nid, out npc)) { MessageBox.Show(this, "该 NPC 不在当前存档里。", "提示"); return; }
+            if (GetNpcWorldStatus(nid) != NpcWorldStatusDead) { MessageBox.Show(this, "【" + name + "】没有死亡，不需要复活。", "提示"); LoadNpcAliveControls(nid); return; }
+
+            var types = GetDeceasedRelationTypes(nid);
+            bool addLife = chkReviveLifespan.Checked;
+            var plan = new List<string> { "把状态改回【存活】" };
+            if (types.Count > 0) plan.Add("恢复生前关系：" + string.Join("、", types.Select(NpcRelationTypeName)));
+            if (addLife) plan.Add("寿元加成 +100（如果是老死的，不加寿元的话读档后可能很快又老死）");
+            if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果他的境界被清零了，可以在上方【境界 / 寿元】里改回来。",
+                    name, string.Join("\n• ", plan)), "复活 NPC", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            // 1. 状态改回存活
+            var ws = npc.GetMapValue("worldStatus");
+            if (ws != null) ws.SetIntValue(NpcWorldStatusAlive); else npc.SetMapValue("worldStatus", MsgPackNode.CreateInt(NpcWorldStatusAlive));
+
+            // 2. 从已故关系里移出，放回原来的关系名单
+            var restored = new List<string>();
+            var skipped = new List<string>();
+            var rel = GetRelationNode();
+            if (rel != null && types.Count > 0)
+            {
+                var dec = rel.GetMapValue("deceased_relations");
+                dec.ArrayItems.RemoveAll(e => IsDeceasedEntryOf(e, nid));
+                dec.MarkModified();
+                foreach (var t in types.Distinct())
+                {
+                    if (t == 2)
+                    {
+                        var m = rel.GetMapValue("master_npc_id");
+                        long cur = m != null ? m.AsInt64(0) : 0;
+                        if (cur > 0 && cur != nid) { skipped.Add("师父（你现在已经有师父【" + NpcName((int)cur) + "】）"); continue; }
+                        if (m != null && m.Kind == MsgPackKind.Int) m.SetIntValue(nid); else rel.SetMapValue("master_npc_id", MsgPackNode.CreateInt(nid));
+                        restored.Add("师父");
+                        continue;
+                    }
+                    string key = t == 1 ? "dao_companion_npc_ids" : t == 3 ? "disciple_npc_ids" : t == 4 ? "friend_npc_ids" : t == 5 ? "enemy_npc_ids" : null;
+                    if (key == null) { skipped.Add(NpcRelationTypeName(t)); continue; }
+                    var list = rel.GetMapValue(key);
+                    if (list == null || list.Kind != MsgPackKind.Array) { list = MsgPackNode.CreateArray(); rel.SetMapValue(key, list); }
+                    if (!ReadIdList(list).Contains(nid)) { var n = MsgPackNode.CreateInt(nid); n.Parent = list; list.ArrayItems.Add(n); list.MarkModified(); }
+                    if (t == 1)
+                    {
+                        var mn = rel.GetMapValue("dao_companion_npc_id");
+                        if (mn == null || mn.AsInt64(0) <= 0) rel.SetMapValue("dao_companion_npc_id", MsgPackNode.CreateInt(nid));
+                    }
+                    restored.Add(NpcRelationTypeName(t));
+                }
+            }
+
+            // 3. 清掉"被玩家击杀"的待触发事件记录
+            var killed = rootNode.GetMapValue("killedNpcPassiveEventRecords");
+            if (killed != null && killed.Kind == MsgPackKind.Array && killed.ArrayItems != null &&
+                killed.ArrayItems.RemoveAll(e => IsDeceasedEntryOf(e, nid)) > 0)
+                killed.MarkModified();
+
+            // 4. 寿元加成
+            if (addLife)
+            {
+                var lb = npc.GetMapValue("lifespan_bonus");
+                long v = (lb != null ? lb.AsInt64(0) : 0) + 100;
+                if (lb != null) lb.SetIntValue(v); else npc.SetMapValue("lifespan_bonus", MsgPackNode.CreateInt(v));
+            }
+
+            if (!WriteCurrentSaveImmediately(false)) return;
+            LoadNpcRealmControls(nid);
+            LoadNpcAliveControls(nid);
+            RefreshNpcListView();
+            lblStatus.Text = string.Format("✅ 已复活【{0}】{1}{2}，并写入 [{3}]。", name,
+                restored.Count > 0 ? "，恢复关系：" + string.Join("、", restored) : "",
+                skipped.Count > 0 ? "；未恢复：" + string.Join("、", skipped) : "",
+                currentSlot.SlotName);
+            if (skipped.Count > 0) MessageBox.Show(this, "以下关系没有自动恢复：\n• " + string.Join("\n• ", skipped), "提示");
+        }
+
         // ---------------- NPC 境界 / 寿元 ----------------
         private ComboBox cmbNpcLayer;
         private NumericUpDown numNpcLifespan;
@@ -5108,6 +5461,11 @@ namespace WorldApartSaveEditor
             if (currentSlot == null || selectedNpcId <= 0) return;
             var li = cmbNpcLayer.SelectedItem as LayerInfo;
             if (li == null) { MessageBox.Show(this, "请选择境界。", "提示"); return; }
+            if (!li.IsOpen && MessageBox.Show(this,
+                    string.Format("【{0}】在当前游戏版本里还没开放（游戏目前最高开放到 {1}）。\n设成没开放的境界，游戏里可能显示异常或卡住突破。\n\n确定还要写入吗？",
+                        li.Name, MiscDatabase.Layers.Where(x => x.IsOpen).Select(x => x.Name).LastOrDefault() ?? "?"),
+                    "境界未开放", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
             long lifespan = (long)numNpcLifespan.Value;
             ReloadIfDiskChanged();
             MsgPackNode npc;
@@ -5450,8 +5808,7 @@ namespace WorldApartSaveEditor
             ReloadIfDiskChanged();
             MsgPackNode npc;
             if (!saveNpcMap.TryGetValue(nid, out npc)) { MessageBox.Show(this, "这个人不在当前存档里。", "提示"); return; }
-            var node = npc.GetMapValue("intimacy");
-            if (node != null) node.SetIntValue(v); else npc.SetMapValue("intimacy", MsgPackNode.CreateInt(v));
+            SetNpcIntimacyNode(npc, v);
             if (!WriteCurrentSaveImmediately(false)) return;
             AfterRelationWrite(string.Format("✅ 已把【{0}】的好感改为 {1}", NpcName(nid), v));
         }
@@ -5605,9 +5962,7 @@ namespace WorldApartSaveEditor
                 if (!saveNpcMap.TryGetValue(nid, out npc)) continue;
                 if (fullIntimacy)
                 {
-                    var node = npc.GetMapValue("intimacy");
-                    if (node == null) { npc.SetMapValue("intimacy", MsgPackNode.CreateInt(MaxIntimacy)); changed++; }
-                    else if (node.AsInt64(0) != MaxIntimacy) { node.SetIntValue(MaxIntimacy); changed++; }
+                    if (SetNpcIntimacyNode(npc, MaxIntimacy)) changed++;
                 }
                 if (unlockSlots)
                 {
@@ -5665,7 +6020,8 @@ namespace WorldApartSaveEditor
         private ListView lvPillTalents;
         private NumericUpDown numPillTalentRank;
         private ListView lvPillUse;
-        private static readonly string[] GradeNames = { "", "凡品", "仙品", "神品" };
+        // 丹药品级（存档 grade / best_grade）：1 玄阶、2 地阶、3 天阶；神阶（天阶属性 ×1.25）按 4 显示，但编辑器不主动写 4
+        private static readonly string[] GradeNames = { "", "玄阶", "地阶", "天阶", "神阶" };
 
         private void BuildAlchemyTab(TabPage tab)
         {
@@ -5697,7 +6053,7 @@ namespace WorldApartSaveEditor
             foreach (var ef in PillDatabase.Effects) clbPillEffects.Items.Add(ef);
             var lg = new Label { Text = "最佳品级：", Location = new Point(640, 56), AutoSize = true };
             cmbRecipeGrade = new ComboBox { Location = new Point(712, 52), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRecipeGrade.Items.AddRange(new object[] { "凡品", "仙品", "神品" });
+            cmbRecipeGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶" });
             btnRecipeWrite = new Button { Text = "写入", Location = new Point(640, 90), Size = new Size(240, 34), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold) };
             btnRecipeWrite.Click += (s, e) => WriteRecipeEntry();
             var lnote = new Label
@@ -5866,7 +6222,11 @@ namespace WorldApartSaveEditor
             for (int i = 0; i < clbPillEffects.Items.Count; i++)
                 clbPillEffects.SetItemChecked(i, have.Contains(((PillEffectInfo)clbPillEffects.Items[i]).Id));
             int grade = e != null && e.GetMapValue("alchemy_recipe_manual_entry_best_grade") != null ? e.GetMapValue("alchemy_recipe_manual_entry_best_grade").AsInt32(1) : 1;
-            cmbRecipeGrade.SelectedIndex = Math.Max(0, Math.Min(2, grade - 1));
+            // 下拉框固定有玄阶/地阶/天阶；存档里已经是更高的品级（神阶）时临时多加一项，原样保留，不会被降级
+            while (cmbRecipeGrade.Items.Count > 3) cmbRecipeGrade.Items.RemoveAt(3);
+            for (int gi = 4; gi <= grade; gi++)
+                cmbRecipeGrade.Items.Add((gi < GradeNames.Length ? GradeNames[gi] : ("品级 " + gi)) + "（存档原值）");
+            cmbRecipeGrade.SelectedIndex = Math.Max(0, Math.Min(cmbRecipeGrade.Items.Count - 1, grade - 1));
             btnRecipeWrite.Text = e != null ? "写入药效词条和品级" : "补录到丹方图鉴";
             btnRecipeWrite.Enabled = r != null && r.Enabled;
             lblRecipeSel.Text = r == null ? "" : string.Format("【{0}】{1}阶·{2}行·{3}　{4}　获取方向：{5}", r.Name, r.Tier, PillDatabase.ElementName(r.Element), r.Category,
@@ -5916,7 +6276,7 @@ namespace WorldApartSaveEditor
             if (!WriteCurrentSaveImmediately(false)) return;
             RefreshRecipeList();
             SelectRecipe(rid);
-            lblStatus.Text = string.Format("✅ {0}丹方【{1}】：药效 {2} 条、最佳品级 {3}，并写入 [{4}]。", isNew ? "已补录" : "已修改", r.Name, result.Count, GradeNames[grade], currentSlot.SlotName);
+            lblStatus.Text = string.Format("✅ {0}丹方【{1}】：药效 {2} 条、最佳品级 {3}，并写入 [{4}]。", isNew ? "已补录" : "已修改", r.Name, result.Count, grade < GradeNames.Length ? GradeNames[grade] : ("品级 " + grade), currentSlot.SlotName);
         }
 
         private void RefreshPillTalents()
@@ -6472,10 +6832,10 @@ namespace WorldApartSaveEditor
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";
-        public const long TargetSteamBuild = 26646193;
-        public const string TargetGameDate = "2026-11-14";
+        public const long TargetSteamBuild = 27613939;
+        public const string TargetGameDate = "2026-12-23";
         public const string TargetSaveVersion = "2.0.0";
-        public const long TargetContentVersion = 4;
+        public const long TargetContentVersion = 7;   // Build 27613939 新存档实测为 7
 
         private long installedSteamBuild = -1;
         private string installedGameDate = "";
@@ -6540,7 +6900,8 @@ namespace WorldApartSaveEditor
                 }
                 var problems = new List<string>();
                 if (metaVer != null && metaVer != TargetSaveVersion) problems.Add("存档格式 " + metaVer + "（修改器按 " + TargetSaveVersion + " 做的）");
-                if (cv != null && cv.AsInt64(-1) != TargetContentVersion) problems.Add("内容版本 " + cv.AsInt64(-1) + "（修改器按 " + TargetContentVersion + " 做的）");
+                // 比修改器老的存档没关系（游戏读档时会自动迁移），只有比修改器新的才提示
+                if (cv != null && cv.AsInt64(-1) > TargetContentVersion) problems.Add("内容版本 " + cv.AsInt64(-1) + "（修改器按 " + TargetContentVersion + " 做的）");
                 return problems.Count == 0 ? null : "⚠ 这个存档的" + string.Join("、", problems) + "，可能是新版游戏的存档，修改前请先备份。";
             }
             catch { return null; }

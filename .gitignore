@@ -10,3 +10,6 @@ meta_fix_backup_*/
 打赏码.png
 
 release/
+
+# Python 缓存
+__pycache__/
