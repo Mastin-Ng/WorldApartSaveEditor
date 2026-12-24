@@ -1347,6 +1347,8 @@ namespace WorldApartSaveEditor
         public override string ToString() { return string.Format("{0}（{1}阶·{2}）— {3}", Name, Tier, PillDatabase.ElementName(Element), Desc); }
     }
     public class PillTalentLevel { public int Rank; public string Value; public int Cost; public int ReqLevel; }
+    // 属性丹服用上限加成的来源（局外效果 炼丹["属性丹药使用上限增加"](N)；SourceType 4 = 道途节点）
+    public class PillUseLimitBonus { public int EffectId; public int SourceType; public int SourceId; public int Value; public string Name; }
     public class PillTalentInfo { public int Id; public string Name; public string Phase; public string Desc; public List<PillTalentLevel> Levels = new List<PillTalentLevel>(); }
 
     public static class PillDatabase
@@ -1354,6 +1356,13 @@ namespace WorldApartSaveEditor
         public static List<PillRecipeInfo> Recipes = new List<PillRecipeInfo>();
         public static List<PillEffectInfo> Effects = new List<PillEffectInfo>();
         public static List<PillTalentInfo> Talents = new List<PillTalentInfo>();
+        public static List<PillUseLimitBonus> UseLimitBonuses = new List<PillUseLimitBonus>();
+        // 丹药累计永久属性的总上限（ALCHEMY_PERM_ATTR_TOTAL_CAP，百分比属性要 /1000）
+        public static Dictionary<int, long> PermTotalCaps = new Dictionary<int, long>();
+        // 游戏按 实际服用上限 / 5 等比放大总上限（RefinePillOutGameEffectDomain.ScaleAttributePillTotalCap）
+        public const int TotalCapScaleBase = 5;
+        // 属性丹：丹方类别为「属性」且有服用上限；突破丹不吃道途加成
+        public static bool IsAttributePill(PillRecipeInfo r) { return r != null && r.Category == "属性" && r.MaxUse > 0; }
         private static readonly string[] Elements = { "无", "金", "木", "水", "火", "土" };
         public static string ElementName(int e) { return e >= 0 && e < Elements.Length ? Elements[e] : "?"; }
 
@@ -1372,6 +1381,12 @@ namespace WorldApartSaveEditor
                         break;
                     case "effect":
                         Effects.Add(new PillEffectInfo { Id = id, Name = p[2], Tier = int.Parse(p[3]), Element = int.Parse(p[4]), Desc = p.Length > 5 ? p[5] : "" });
+                        break;
+                    case "uselimit":
+                        UseLimitBonuses.Add(new PillUseLimitBonus { EffectId = id, SourceType = int.Parse(p[2]), SourceId = int.Parse(p[3]), Value = int.Parse(p[4]), Name = p.Length > 5 ? p[5] : "" });
+                        break;
+                    case "permcap":
+                        PermTotalCaps[id] = long.Parse(p[2]);
                         break;
                     case "ptalent":
                         {
@@ -1514,7 +1529,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.4";
+            Text = "不问凡尘 · 存档修改器 v1.5";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1557,7 +1572,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.4", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.5", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1935,7 +1950,7 @@ namespace WorldApartSaveEditor
             Item("法宝词条", "修改法宝主属性和词条、改品阶、加词条槽、清除洗练待确认的词条。");
             Item("本命法宝", "查看本命法宝和祭炼进度，直接改四件本命法宝的温养次数（决定加多少生命和攻击）。");
             Item("灵宠图鉴", "全部灵宠在哪里、结契要什么信物、每阶的材料和可选灵技；一键把结契或培养要用的物品补进背包；已结契的灵宠可以直接改等阶。");
-            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置；炼器等级与炼器天赋。");
+            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置（按游戏算实际上限：属性丹含道途【药力无穷】+3；并显示丹药累计永久属性和总上限）；炼器等级与炼器天赋。");
             Item("声望 / 货币 / 难度", "灵石、宗门贡献、城镇贡献、15 个城镇和 10 个宗门的声望，地图迷雾全开，修改游戏难度（简单 / 困难 / 极难 / 地狱 / 灭世；灭世死亡会删档，会二次确认）。");
 
             Item("存档对比", "选两个存档（也可以选备份），列出哪里不一样。想改一个新东西时：在游戏里做这件事前后各存一次档，拿来一比，就知道它改了存档的哪里。");
@@ -7794,15 +7809,17 @@ namespace WorldApartSaveEditor
             btnRankAll.Click += (s, e) => SetPillTalentAndWrite(true);
             grpT.Controls.AddRange(new Control[] { lvPillTalents, lr, numPillTalentRank, btnRank, btnRankAll });
 
-            var grpU = new GroupBox { Text = "丹药服用次数（属性丹有服用上限，重置后可以继续吃）", Location = new Point(460, 268), Size = new Size(700, 250) };
+            var grpU = new GroupBox { Text = "丹药服用次数（属性丹、突破丹有服用上限，重置后可以继续吃）", Location = new Point(460, 268), Size = new Size(700, 330) };
             lvPillUse = new ListView { Location = new Point(10, 22), Size = new Size(680, 180), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
-            foreach (var c in new[] { new { t = "丹药", w = 140 }, new { t = "已服用次数", w = 90 }, new { t = "丹方上限", w = 80 }, new { t = "物品ID", w = 80 } })
+            foreach (var c in new[] { new { t = "丹药", w = 110 }, new { t = "类别", w = 50 }, new { t = "已服用", w = 60 }, new { t = "上限", w = 50 }, new { t = "说明", w = 320 }, new { t = "物品ID", w = 70 } })
                 lvPillUse.Columns.Add(c.t, c.w);
             var btnUse1 = new Button { Text = "重置选中的（可多选）", Location = new Point(10, 207), Size = new Size(190, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnUse1.Click += (s, e) => ResetPillUseAndWrite(false);
             var btnUseAll = new Button { Text = "全部重置", Location = new Point(210, 207), Size = new Size(100, 30) };
             btnUseAll.Click += (s, e) => ResetPillUseAndWrite(true);
-            grpU.Controls.AddRange(new Control[] { lvPillUse, btnUse1, btnUseAll });
+            lblPillUseInfo = new Label { Location = new Point(320, 212), Size = new Size(370, 24), ForeColor = Color.FromArgb(45, 75, 110) };
+            lblPermAttr = new Label { Location = new Point(10, 244), Size = new Size(680, 80), ForeColor = Color.FromArgb(45, 75, 110) };
+            grpU.Controls.AddRange(new Control[] { lvPillUse, btnUse1, btnUseAll, lblPillUseInfo, lblPermAttr });
             pnlPill.Controls.AddRange(new Control[] { grpT, grpU });
             tPill.Controls.Add(pnlPill);
 
@@ -8039,11 +8056,30 @@ namespace WorldApartSaveEditor
                                  : string.Format("✅ 已把炼丹天赋【{0}】改为 {1} 级，并写入 [{2}]。", target.Name, rank, currentSlot.SlotName);
         }
 
+        private Label lblPillUseInfo, lblPermAttr;
+
+        // 已学道途节点里给属性丹加的服用上限（例如【药力无穷】+3），以及来源名字
+        private int AttributePillUseBonus(out string names)
+        {
+            var tp = GetTalentPathNode();
+            var learned = tp != null ? tp.GetMapValue("talent_path_learned_nodes") : null;
+            var ids = learned != null && learned.Kind == MsgPackKind.Array && learned.ArrayItems != null
+                ? new HashSet<int>(learned.ArrayItems.Select(x => x.AsInt32(0))) : new HashSet<int>();
+            int bonus = 0; var ns = new List<string>();
+            foreach (var b in PillDatabase.UseLimitBonuses)
+                if (b.SourceType == 4 && ids.Contains(b.SourceId)) { bonus += b.Value; ns.Add("【" + b.Name + "】+" + b.Value); }
+            names = string.Join("、", ns);
+            return bonus;
+        }
+
         private void RefreshPillUse()
         {
             if (lvPillUse == null) return;
             var rp = GetRefiningNode();
             var use = rp != null ? rp.GetMapValue("rp_pill_use_count") : null;
+            string bonusNames = "";
+            int bonus = rp != null ? AttributePillUseBonus(out bonusNames) : 0;
+            int full = 0;
             lvPillUse.BeginUpdate();
             lvPillUse.Items.Clear();
             if (use != null && use.Kind == MsgPackKind.Map)
@@ -8051,16 +8087,44 @@ namespace WorldApartSaveEditor
                 foreach (var kv in use.MapEntries)
                 {
                     int iid = kv.Key.AsInt32(0);
+                    long used = kv.Value.AsInt64(0);
                     ItemInfo info; GameDatabase.Items.TryGetValue(iid, out info);
                     var r = PillDatabase.Recipes.FirstOrDefault(x => x.ItemId == iid);
-                    var lvi = new ListViewItem(info != null ? info.Name : iid.ToString()) { Tag = iid };
-                    lvi.SubItems.Add(kv.Value.AsInt64(0).ToString());
-                    lvi.SubItems.Add(r != null && r.MaxUse > 0 ? r.MaxUse.ToString() : "—");
+                    bool attr = PillDatabase.IsAttributePill(r);
+                    int limit = r != null && r.MaxUse > 0 ? r.MaxUse + (attr ? bonus : 0) : 0;
+                    string note = r == null ? "不是丹方炼出的丹药，没有服用上限记录"
+                        : r.MaxUse <= 0 ? "没有服用上限"
+                        : attr ? (bonus > 0 ? string.Format("丹方 {0} 次 + 道途{1}", r.MaxUse, bonusNames) : string.Format("丹方 {0} 次（学道途【药力无穷】还能 +3）", r.MaxUse))
+                        : "突破丹不吃道途加成";
+                    if (limit > 0 && used >= limit) { note = "已吃满　" + note; full++; }
+                    var lvi = new ListViewItem(info != null ? info.Name : (r != null ? r.Name : iid.ToString())) { Tag = iid };
+                    lvi.SubItems.Add(r != null ? r.Category : "—");
+                    lvi.SubItems.Add(used.ToString());
+                    lvi.SubItems.Add(limit > 0 ? limit.ToString() : "—");
+                    lvi.SubItems.Add(note);
                     lvi.SubItems.Add(iid.ToString());
+                    if (limit > 0 && used >= limit) lvi.ForeColor = Color.FromArgb(170, 60, 30);
                     lvPillUse.Items.Add(lvi);
                 }
             }
             lvPillUse.EndUpdate();
+            lblPillUseInfo.Text = rp == null ? "" : string.Format("{0} 种有记录，{1} 种已吃满。", lvPillUse.Items.Count, full);
+
+            // 丹药累计永久属性 / 总上限：总上限按 (丹方基础 5 次 + 道途加成) / 5 等比放大
+            var acc = rp != null ? rp.GetMapValue("rp_perm_attr_accumulated") : null;
+            var parts = new List<string>();
+            foreach (var kv in PillDatabase.PermTotalCaps)
+            {
+                double have = 0;
+                if (acc != null && acc.Kind == MsgPackKind.Map)
+                    foreach (var e in acc.MapEntries) if (e.Key.AsInt32(0) == kv.Key) have = e.Value.AsDouble(0);
+                long scaled = kv.Value * (PillDatabase.TotalCapScaleBase + bonus) / PillDatabase.TotalCapScaleBase;
+                bool pct = PercentAttrs.Contains(kv.Key);
+                parts.Add(pct ? string.Format("{0} {1:0.##}% / {2:0.##}%", GameDatabase.AttrName(kv.Key), have * 100, scaled / 10.0)
+                              : string.Format("{0} {1:0.##} / {2}", GameDatabase.AttrName(kv.Key), have, scaled));
+            }
+            lblPermAttr.Text = rp == null ? "" : "丹药累计加的永久属性 / 总上限（到了总上限再吃也不涨；重置服用次数不会清掉累计值）" +
+                (bonus > 0 ? "，总上限已按道途加成放大 " + (PillDatabase.TotalCapScaleBase + bonus) + "/" + PillDatabase.TotalCapScaleBase : "") + "：\r\n" + string.Join("　", parts);
         }
 
         private void ResetPillUseAndWrite(bool all)

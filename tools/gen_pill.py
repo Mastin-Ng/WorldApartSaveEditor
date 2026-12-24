@@ -1,4 +1,5 @@
 # pill_db.tsv：recipe（丹方）/ effect（药效词条）/ ptalent（炼丹天赋）
+#   uselimit（属性丹服用上限加成的来源）/ permcap（丹药累计永久属性的总上限）
 #   丹方的"来源提示 / 来源"两列是人工整理的：旧表有的沿用，新丹方按规则推断
 import sys, re
 from common import *
@@ -39,4 +40,24 @@ for r in T('tbpilleffect'):
 for r in T('tbpilltalent'):
     lv = ';'.join(f"{l['rank']}:{num(l['value'])}{zh(l.get('unit'))}:{l['cost']}:{l['required_level']}" for l in r['levels'])
     rows.append(['ptalent', str(r['id']), clean(r['name']), clean(r['phase']), clean(r['desc']), lv])
+# 属性丹服用上限加成：局外效果里调用 炼丹["属性丹药使用上限增加"](N) 的条目（sourceType 4 = 道途节点）
+def find_calls(o, key):
+    if isinstance(o, dict):
+        if o.get('index') == ['string', {'value': key}]: yield o
+        for v in o.values(): yield from find_calls(v, key)
+    elif isinstance(o, list):
+        if len(o) == 2 and o[0] == 'call' and isinstance(o[1], dict) and list(find_calls(o[1].get('target'), key)):
+            args = o[1].get('arguments') or []
+            if args and args[0][0] == 'int': yield ('value', args[0][1]['value'])
+        for v in o: yield from find_calls(v, key)
+for r in T('tbexploreleveloutgameeffect'):
+    vals = [x[1] for x in find_calls(r.get('effectExprs'), '属性丹药使用上限增加') if isinstance(x, tuple)]
+    if vals:
+        rows.append(['uselimit', str(r['id']), str(r['sourceType']), str(r['sourceId']), str(sum(vals)), clean(r['effectName'])])
+# 永久属性总上限（tbconstants.alchemy ALCHEMY_PERM_ATTR_TOTAL_CAP，"属性id:上限,..."；游戏按 服用上限/5 等比放大）
+alc = T('tbconstants.alchemy')
+alc = alc[0] if isinstance(alc, list) else alc
+for kv in str(alc['ALCHEMY_PERM_ATTR_TOTAL_CAP']).split(','):
+    k, v = kv.split(':')
+    rows.append(['permcap', k.strip(), v.strip()])
 write(f'{OUT}/pill_db.tsv', rows)
