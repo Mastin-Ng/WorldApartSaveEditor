@@ -1529,7 +1529,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.5";
+            Text = "不问凡尘 · 存档修改器 v1.6";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1572,7 +1572,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.5", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.6", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -7119,6 +7119,13 @@ namespace WorldApartSaveEditor
                 if (ln != null) ln.SetIntValue(li.Id); else cs.SetMapValue("cultivate_layer_id", MsgPackNode.CreateInt(li.Id));
                 var ex = cs.GetMapValue("cultivate_exp");
                 if (ex != null) ex.SetIntValue(0);   // 换层后当前层经验从 0 开始
+                ClearNpcRetreat(cs);
+            }
+            else
+            {
+                // 境界没变：正常闭关的目标层一定比当前层高；目标层 ≤ 当前层说明是旧版本改境界留下的过期闭关，顺手清掉
+                var tl = cs.GetMapValue("npc_retreat_target_layer");
+                if (tl != null && tl.Kind != MsgPackKind.Nil && tl.AsInt64(0) <= li.Id) ClearNpcRetreat(cs);
             }
             var lb = npc.GetMapValue("lifespan_bonus");
             if (lb != null) { if (lb.AsInt64(long.MinValue) != lifespan) lb.SetIntValue(lifespan); }
@@ -7126,6 +7133,28 @@ namespace WorldApartSaveEditor
             if (!WriteCurrentSaveImmediately(false)) return;
             NpcConfigInfo cfg; GameDatabase.Npcs.TryGetValue(selectedNpcId, out cfg);
             lblStatus.Text = string.Format("✅ 已把【{0}】的境界改为 {1}、寿元加成 {2}，并写入 [{3}]。", cfg != null ? cfg.Name : selectedNpcId.ToString(), li.Name, lifespan, currentSlot.SlotName);
+        }
+
+        // 结束 NPC 的闭关：和游戏 NpcCultivationRetreatService.Complete 清的字段一致（但不把境界设成闭关目标层）。
+        // 不清的话，换层后还挂着旧闭关：游戏一直当她在闭关（传功失败），闭关结算时还会把境界改回旧的目标层。
+        private static readonly string[] NpcRetreatNullFields = { "npc_retreat_end_day", "npc_retreat_target_layer", "npc_retreat_start_units",
+            "npc_retreat_base_days", "npc_retreat_end_units", "npc_retreat_talent_percent", "npc_retreat_natural_days" };
+        private static readonly string[] NpcRetreatZeroFields = { "npc_retreat_acceleration_days", "npc_retreat_housing_speed_percent" };
+
+        private static bool ClearNpcRetreat(MsgPackNode cs)
+        {
+            bool changed = false;
+            foreach (var k in NpcRetreatNullFields)
+            {
+                var v = cs.GetMapValue(k);
+                if (v != null && v.Kind != MsgPackKind.Nil) { cs.SetMapValue(k, CreateNil()); changed = true; }
+            }
+            foreach (var k in NpcRetreatZeroFields)
+            {
+                var v = cs.GetMapValue(k);
+                if (v != null && v.Kind != MsgPackKind.Nil && v.AsInt64(0) != 0) { v.SetIntValue(0); changed = true; }
+            }
+            return changed;
         }
 
         // ---------------- 法宝：改品阶 / 加词条槽 ----------------
