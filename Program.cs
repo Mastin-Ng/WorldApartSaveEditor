@@ -1529,7 +1529,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.6";
+            Text = "不问凡尘 · 存档修改器 v1.7";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1572,7 +1572,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.6", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.7", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1940,7 +1940,7 @@ namespace WorldApartSaveEditor
             Item("游戏开着时", "右上角会显示\"游戏正在运行\"。这时写入会先弹出提醒；写完要马上在游戏里读取这个存档。");
 
             H2("三、各功能页说明");
-            Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
+            Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系（会同步修炼结算进度）。某个 NPC 吃不了丹药、开悟助道 / 传功点不了时，用「修炼结算」里的修复按钮，也可以一次检查修复全部卡住的 NPC。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
             Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
             Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对她用【结缘】（在这里直接结缘不会播放动画）。");
             Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。");
@@ -2187,10 +2187,19 @@ namespace WorldApartSaveEditor
             btnReviveNpc.Click += (s, e) => ReviveSelectedNpcAndWrite();
             grpAlive.Controls.AddRange(new Control[] { lblNpcAlive, chkReviveLifespan, btnReviveNpc });
 
+            // NPC 修炼结算卡住（吃不了丹药 / 开悟助道点不了）
+            var grpGrowth = new GroupBox { Text = "修炼结算（吃不了丹药、开悟助道 / 传功点不了时用）", Location = new Point(12, btnY + 190), Size = new Size(690, 100) };
+            lblNpcGrowth = new Label { Text = "—", Location = new Point(14, 24), Size = new Size(660, 34) };
+            btnFixNpcGrowth = new Button { Text = "修复此 NPC", Location = new Point(14, 60), Size = new Size(160, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
+            btnFixNpcGrowth.Click += (s, e) => FixNpcGrowthAndWrite(false);
+            var btnFixAllGrowth = new Button { Text = "检查并修复全部卡住的 NPC", Location = new Point(186, 60), Size = new Size(230, 30) };
+            btnFixAllGrowth.Click += (s, e) => FixNpcGrowthAndWrite(true);
+            grpGrowth.Controls.AddRange(new Control[] { lblNpcGrowth, btnFixNpcGrowth, btnFixAllGrowth });
+
             pnlRight.Controls.AddRange(new Control[] {
                 lblNpcTitle, lblIntimacy, numNpcIntimacy, btnMaxIntimacy,
                 txtNpcSheetRef, grpFilter,
-                btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm, grpAlive
+                btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm, grpAlive, grpGrowth
             });
 
             // 三个写入按钮固定在右下角，不用往下滚才找得到；其余内容在上面滚动
@@ -3149,6 +3158,7 @@ namespace WorldApartSaveEditor
             PopulateSlotControls(cfg, currentSlots);
             LoadNpcRealmControls(npcId);
             LoadNpcAliveControls(npcId);
+            LoadNpcGrowthControls(npcId);
         }
 
         private void PopulateSlotControls(NpcConfigInfo cfg, Dictionary<int, Tuple<int, bool>> currentSlots)
@@ -7010,6 +7020,9 @@ namespace WorldApartSaveEditor
             var types = GetDeceasedRelationTypes(nid);
             bool addLife = chkReviveLifespan.Checked;
             var plan = new List<string> { "把状态改回【存活】" };
+            long gUnits, gMonth;
+            bool syncGrowth = TryGetCurrentGrowthPoint(out gUnits, out gMonth) && DescribeNpcGrowthFix(npc, gUnits).Count > 0;
+            if (syncGrowth) plan.Add("修炼结算进度同步到现在（不同步的话复活后游戏不会给这个 NPC 结算，吃不了丹药、开悟助道点不了）");
             if (types.Count > 0) plan.Add("恢复生前关系：" + string.Join("、", types.Select(NpcRelationTypeName)));
             if (addLife) plan.Add("寿元加成 +100（如果是老死的，不加寿元的话读档后可能很快又老死）");
             if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果他的境界被清零了，可以在上方【境界 / 寿元】里改回来。",
@@ -7018,6 +7031,7 @@ namespace WorldApartSaveEditor
             // 1. 状态改回存活
             var ws = npc.GetMapValue("worldStatus");
             if (ws != null) ws.SetIntValue(NpcWorldStatusAlive); else npc.SetMapValue("worldStatus", MsgPackNode.CreateInt(NpcWorldStatusAlive));
+            if (syncGrowth) ApplyNpcGrowthFix(npc, gUnits, gMonth);
 
             // 2. 从已故关系里移出，放回原来的关系名单
             var restored = new List<string>();
@@ -7070,12 +7084,136 @@ namespace WorldApartSaveEditor
             if (!WriteCurrentSaveImmediately(false)) return;
             LoadNpcRealmControls(nid);
             LoadNpcAliveControls(nid);
+            LoadNpcGrowthControls(nid);
             RefreshNpcListView();
             lblStatus.Text = string.Format("✅ 已复活【{0}】{1}{2}，并写入 [{3}]。", name,
                 restored.Count > 0 ? "，恢复关系：" + string.Join("、", restored) : "",
                 skipped.Count > 0 ? "；未恢复：" + string.Join("、", skipped) : "",
                 currentSlot.SlotName);
             if (skipped.Count > 0) MessageBox.Show(this, "以下关系没有自动恢复：\n• " + string.Join("\n• ", skipped), "提示");
+        }
+
+        // ---------------- NPC 修炼结算卡住 ----------------
+        // 游戏用 cultivation_state.npc_growth_processed_units（结算到的时间单位，每天 12 个）和 npc_last_growth_month
+        // 逐月给 NPC 结算修为 / 闭关。在世 NPC 平时都结算到当天；进度落后很多的（死了多年后被复活、旧版改境界留下过期闭关卡住的），
+        // 游戏不会再给这个 NPC 补算，于是给丹药、开悟助道、传功都会失败。
+        // 修法（实测有效）：结算进度对齐到其他在世 NPC 的当前值，并清掉过期闭关；境界、修为、好感都不动。
+        private const long GrowthStuckMinLagUnits = 12 * 28;   // 落后超过 28 天才算卡住
+        private Label lblNpcGrowth;
+        private Button btnFixNpcGrowth;
+
+        // 当前结算点：在世 NPC 里最多人用的 processed_units（= 游戏当前时间）及对应月份
+        private bool TryGetCurrentGrowthPoint(out long units, out long month)
+        {
+            units = month = 0;
+            var cnt = new Dictionary<long, int>();
+            var mon = new Dictionary<long, long>();
+            foreach (var npc in saveNpcMap.Values)
+            {
+                var ws = npc.GetMapValue("worldStatus");
+                if (ws != null && ws.AsInt32(0) != NpcWorldStatusAlive) continue;
+                var cs = npc.GetMapValue("cultivation_state");
+                if (cs == null || cs.Kind != MsgPackKind.Map) continue;
+                var p = cs.GetMapValue("npc_growth_processed_units");
+                var m = cs.GetMapValue("npc_last_growth_month");
+                if (p == null || p.Kind == MsgPackKind.Nil || m == null || m.Kind == MsgPackKind.Nil) continue;
+                long pv = p.AsInt64(0);
+                int c; cnt.TryGetValue(pv, out c); cnt[pv] = c + 1;
+                mon[pv] = m.AsInt64(0);
+            }
+            if (cnt.Count == 0) return false;
+            var best = cnt.OrderByDescending(kv => kv.Value).ThenByDescending(kv => kv.Key).First();
+            // 要有足够多人一致，而且不能明显落后于最靠前的人，才信得过
+            if (best.Value < 10 || best.Key < cnt.Keys.Max() - GrowthStuckMinLagUnits) return false;
+            units = best.Key; month = mon[best.Key];
+            return true;
+        }
+
+        // 这个 NPC 需要修的地方（空 = 正常）
+        private List<string> DescribeNpcGrowthFix(MsgPackNode npc, long curUnits)
+        {
+            var res = new List<string>();
+            var cs = npc != null ? npc.GetMapValue("cultivation_state") : null;
+            if (cs == null || cs.Kind != MsgPackKind.Map) return res;
+            var p = cs.GetMapValue("npc_growth_processed_units");
+            if (p != null && p.Kind != MsgPackKind.Nil && curUnits - p.AsInt64(0) > GrowthStuckMinLagUnits)
+            {
+                long days = (curUnits - p.AsInt64(0)) / 12;
+                res.Add(days >= 365 ? string.Format("结算进度停在约 {0} 年前", (days + 182) / 365) : string.Format("结算进度停在 {0} 天前", days));
+            }
+            var tl = cs.GetMapValue("npc_retreat_target_layer");
+            var ln = cs.GetMapValue("cultivate_layer_id");
+            if (tl != null && tl.Kind != MsgPackKind.Nil && ln != null && tl.AsInt64(0) <= ln.AsInt64(0))
+                res.Add(string.Format("挂着过期的闭关（闭关目标【{0}】不高于现在的境界）", MiscDatabase.LayerName(tl.AsInt64(0))));
+            return res;
+        }
+
+        private static void ApplyNpcGrowthFix(MsgPackNode npc, long curUnits, long curMonth)
+        {
+            var cs = npc.GetMapValue("cultivation_state");
+            if (cs == null || cs.Kind != MsgPackKind.Map) return;
+            var p = cs.GetMapValue("npc_growth_processed_units");
+            if (p != null && p.Kind != MsgPackKind.Nil && curUnits - p.AsInt64(0) > GrowthStuckMinLagUnits)
+            {
+                p.SetIntValue(curUnits);
+                var m = cs.GetMapValue("npc_last_growth_month");
+                if (m != null && m.Kind != MsgPackKind.Nil) m.SetIntValue(curMonth); else cs.SetMapValue("npc_last_growth_month", MsgPackNode.CreateInt(curMonth));
+            }
+            var tl = cs.GetMapValue("npc_retreat_target_layer");
+            var ln = cs.GetMapValue("cultivate_layer_id");
+            if (tl != null && tl.Kind != MsgPackKind.Nil && ln != null && tl.AsInt64(0) <= ln.AsInt64(0)) ClearNpcRetreat(cs);
+        }
+
+        private void LoadNpcGrowthControls(int npcId)
+        {
+            if (lblNpcGrowth == null) return;
+            btnFixNpcGrowth.Enabled = false;
+            lblNpcGrowth.ForeColor = Color.Gray;
+            MsgPackNode npc;
+            if (!saveNpcMap.TryGetValue(npcId, out npc)) { lblNpcGrowth.Text = "不在当前存档"; return; }
+            int ws = GetNpcWorldStatus(npcId);
+            if (ws == NpcWorldStatusDead) { lblNpcGrowth.Text = "已故。复活时会自动同步结算进度。"; return; }
+            if (ws != NpcWorldStatusAlive) { lblNpcGrowth.Text = "—"; return; }
+            long u, m;
+            if (!TryGetCurrentGrowthPoint(out u, out m)) { lblNpcGrowth.Text = "这个存档里看不出当前结算点，无法检查。"; return; }
+            var probs = DescribeNpcGrowthFix(npc, u);
+            if (probs.Count == 0) { lblNpcGrowth.Text = "✔ 正常（已结算到当天）"; lblNpcGrowth.ForeColor = Color.FromArgb(20, 110, 50); return; }
+            lblNpcGrowth.Text = "⚠ 卡住了：" + string.Join("；", probs) + "。游戏不会给这个 NPC 结算，吃不了丹药、开悟助道 / 传功会失败。";
+            lblNpcGrowth.ForeColor = Color.FromArgb(170, 60, 20);
+            btnFixNpcGrowth.Enabled = true;
+        }
+
+        private void FixNpcGrowthAndWrite(bool all)
+        {
+            if (currentSlot == null) return;
+            if (!all && selectedNpcId <= 0) return;
+            ReloadIfDiskChanged();
+            long u, m;
+            if (!TryGetCurrentGrowthPoint(out u, out m)) { MessageBox.Show(this, "这个存档里看不出当前结算点（在世 NPC 太少或进度不一致），无法修复。", "提示"); return; }
+            var targets = new List<KeyValuePair<int, List<string>>>();
+            foreach (var kv in saveNpcMap)
+            {
+                if (!all && kv.Key != selectedNpcId) continue;
+                if (GetNpcWorldStatus(kv.Key) != NpcWorldStatusAlive) continue;
+                var probs = DescribeNpcGrowthFix(kv.Value, u);
+                if (probs.Count > 0) targets.Add(new KeyValuePair<int, List<string>>(kv.Key, probs));
+            }
+            if (targets.Count == 0)
+            {
+                MessageBox.Show(this, all ? "没有发现卡住的在世 NPC。" : "【" + NpcName(selectedNpcId) + "】的结算是正常的，不需要修复。", "提示");
+                if (!all) LoadNpcGrowthControls(selectedNpcId);
+                return;
+            }
+            targets = targets.OrderByDescending(t => GetNpcSaveIntimacy(t.Key)).ToList();
+            var lines = targets.Take(30).Select(t => "• " + NpcName(t.Key) + "：" + string.Join("；", t.Value)).ToList();
+            if (targets.Count > 30) lines.Add(string.Format("……另外还有 {0} 人", targets.Count - 30));
+            if (MessageBox.Show(this, string.Format("要修复下面 {0} 个 NPC 吗？\n\n{1}\n\n会把结算进度同步到现在，并清掉过期的闭关；境界、修为、好感都不动。卡住的这段时间不会补涨修为。",
+                    targets.Count, string.Join("\n", lines)), "修复修炼结算", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            foreach (var t in targets) ApplyNpcGrowthFix(saveNpcMap[t.Key], u, m);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            if (selectedNpcId > 0) { LoadNpcRealmControls(selectedNpcId); LoadNpcGrowthControls(selectedNpcId); }
+            lblStatus.Text = string.Format("✅ 已修复 {0} 个 NPC 的修炼结算（{1}），并写入 [{2}]。读档后就能给丹药 / 开悟助道了。",
+                targets.Count, string.Join("、", targets.Take(5).Select(t => NpcName(t.Key))) + (targets.Count > 5 ? " 等" : ""), currentSlot.SlotName);
         }
 
         // ---------------- NPC 境界 / 寿元 ----------------
