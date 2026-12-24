@@ -1529,7 +1529,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.8";
+            Text = "不问凡尘 · 存档修改器 v1.8.1";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1572,7 +1572,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.8", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.8.1", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -4498,7 +4498,28 @@ namespace WorldApartSaveEditor
         private int selectedDexTalent;
         private readonly Dictionary<int, List<TalentHolder>> talentHolders = new Dictionary<int, List<TalentHolder>>();
 
-        private class TalentHolder { public int NpcId; public int SlotId; public bool Unlocked; public bool Ally; public bool Spouse; public bool Dead; public bool Fixed; }
+        private class TalentHolder { public int NpcId; public int TalentId; public int SlotId; public bool Unlocked; public bool Ally; public bool Spouse; public bool Dead; public bool Fixed; }
+
+        // 同名同效果的天赋在游戏里有好几个版本（例如【礼出物留】105021 是筑基期天赋池的，108004 是结丹期的，
+        // 效果编号相同、世界上限各 1 人），图鉴里合并成一行显示。未实装的「？？？」不合并。
+        private static Dictionary<int, List<TalentInfo>> talentGroupCache;
+        private static List<TalentInfo> TalentGroupOf(int tid)
+        {
+            if (talentGroupCache == null)
+            {
+                talentGroupCache = new Dictionary<int, List<TalentInfo>>();
+                foreach (var g in GameDatabase.TalentList.GroupBy(t => t.PreviewOnly ? "#" + t.Id : t.Name + "\u0001" + t.Desc))
+                {
+                    var l = g.OrderBy(t => t.RealmId).ThenBy(t => t.Id).ToList();
+                    foreach (var t in l) talentGroupCache[t.Id] = l;
+                }
+            }
+            List<TalentInfo> r;
+            if (talentGroupCache.TryGetValue(tid, out r)) return r;
+            TalentInfo one;
+            return GameDatabase.Talents.TryGetValue(tid, out one) ? new List<TalentInfo> { one } : new List<TalentInfo>();
+        }
+        private static int TalentGroupKey(int tid) { var g = TalentGroupOf(tid); return g.Count > 0 ? g[0].Id : tid; }
 
         private static Color TalentQualityColor(int q)
         {
@@ -4561,7 +4582,7 @@ namespace WorldApartSaveEditor
             txtTalentInfo = new TextBox { Dock = DockStyle.Top, Height = 260, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246), Font = new Font("Microsoft YaHei UI", 9.5f) };
             var lblHolders = new Label { Dock = DockStyle.Top, Height = 28, Text = "存档里带着这个天赋的人（双击跳到 NPC 天赋页去改）", Padding = new Padding(0, 8, 0, 0), Font = new Font(Font, FontStyle.Bold) };
             lvTalentHolders = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "名字", w = 96 }, new { t = "关系", w = 92 }, new { t = "槽位", w = 76 }, new { t = "状态", w = 110 } })
+            foreach (var c in new[] { new { t = "名字", w = 96 }, new { t = "关系", w = 92 }, new { t = "槽位", w = 120 }, new { t = "状态", w = 110 } })
                 lvTalentHolders.Columns.Add(c.t, c.w);
             lvTalentHolders.DoubleClick += (s, e) => { if (lvTalentHolders.SelectedItems.Count > 0) JumpToNpcById((int)lvTalentHolders.SelectedItems[0].Tag); };
             pnlRight.Controls.Add(lvTalentHolders);
@@ -4601,7 +4622,7 @@ namespace WorldApartSaveEditor
                     int sid = sidN != null ? sidN.AsInt32(0) : 0;
                     var h = new TalentHolder
                     {
-                        NpcId = kv.Key, SlotId = sid, Unlocked = unlN != null && unlN.AsBool(false), Ally = allies.Contains(kv.Key), Spouse = spouses.Contains(kv.Key), Dead = dead,
+                        NpcId = kv.Key, TalentId = tid, SlotId = sid, Unlocked = unlN != null && unlN.AsBool(false), Ally = allies.Contains(kv.Key), Spouse = spouses.Contains(kv.Key), Dead = dead,
                         Fixed = cfg != null && cfg.Slots.Any(x => x.SlotId == sid && x.FixedTalentId > 0 && x.FixedTalentId == tid)
                     };
                     List<TalentHolder> l;
@@ -4611,7 +4632,7 @@ namespace WorldApartSaveEditor
             }
 
             // 同道汇总：生效 = 同道 + 槽位已解锁 + 人还活着
-            var active = talentHolders.SelectMany(kv => kv.Value.Where(h => h.Ally && h.Unlocked && !h.Dead).Select(h => new { Tid = kv.Key, h.NpcId })).ToList();
+            var active = talentHolders.SelectMany(kv => kv.Value.Where(h => h.Ally && h.Unlocked && !h.Dead).Select(h => new { Tid = TalentGroupKey(kv.Key), h.NpcId })).ToList();
             var dup = active.GroupBy(x => x.Tid).Where(g => g.Count() > 1).OrderByDescending(g => g.Count())
                 .Select(g => string.Format("{0}×{1}（{2}）", TalentNameOf(g.Key), g.Count(), string.Join("、", g.Select(x => NpcName(x.NpcId))))).ToList();
             int lockedN = talentHolders.Sum(kv => kv.Value.Count(h => h.Ally && !h.Unlocked));
@@ -4626,7 +4647,13 @@ namespace WorldApartSaveEditor
 
         private static string TalentNameOf(int id) { TalentInfo t; return GameDatabase.Talents.TryGetValue(id, out t) ? t.Name : id.ToString(); }
 
-        private List<TalentHolder> HoldersOf(int tid) { List<TalentHolder> l; return talentHolders.TryGetValue(tid, out l) ? l : new List<TalentHolder>(); }
+        // 同一天赋所有版本的持有人
+        private List<TalentHolder> HoldersOf(int tid)
+        {
+            var all = new List<TalentHolder>();
+            foreach (var t in TalentGroupOf(tid)) { List<TalentHolder> l; if (talentHolders.TryGetValue(t.Id, out l)) all.AddRange(l); }
+            return all;
+        }
 
         private void FillTalentDexList()
         {
@@ -4639,8 +4666,10 @@ namespace WorldApartSaveEditor
             foreach (var t in GameDatabase.TalentList)
             {
                 if (chkTalentHidePreview.Checked && t.PreviewOnly) continue;
-                if (pool >= 1 && pool <= 3 && t.PoolId != pool) continue;
-                if (pool == 4 && t.PoolId != 0) continue;
+                var grp = TalentGroupOf(t.Id);
+                if (grp.Count > 1 && grp[0].Id != t.Id) continue;   // 同名的其它版本合并在第一行里
+                if (pool >= 1 && pool <= 3 && !grp.Any(x => x.PoolId == pool)) continue;
+                if (pool == 4 && !grp.Any(x => x.PoolId == 0)) continue;
                 if (qi > 0 && t.Quality != 6 - qi) continue;
                 if (ci > 0 && t.Category != ci) continue;
                 var hs = HoldersOf(t.Id);
@@ -4651,15 +4680,16 @@ namespace WorldApartSaveEditor
                 var it = new ListViewItem(t.Name) { Tag = t.Id, ForeColor = TalentQualityColor(t.Quality) };
                 it.SubItems.Add(t.QualityText);
                 it.SubItems.Add(t.CategoryText);
-                it.SubItems.Add(t.PoolText);
-                it.SubItems.Add(t.PoolId == 0 ? "—" : t.WorldCap > 0 ? t.WorldCap + " 人" : "不限");
+                it.SubItems.Add(string.Join("/", grp.Select(x => x.PoolId > 0 ? x.PoolId.ToString() : "固定").Distinct()) + (grp.All(x => x.PoolId > 0) ? " 号池" : ""));
+                int capSum = grp.All(x => x.PoolId > 0 && x.WorldCap > 0) ? grp.Sum(x => x.WorldCap) : 0;
+                it.SubItems.Add(grp.All(x => x.PoolId == 0) ? "—" : capSum > 0 ? capSum + " 人" + (grp.Count > 1 ? string.Format("（{0} 版）", grp.Count) : "") : "不限");
                 it.SubItems.Add(allyAll == 0 ? "" : allyOn == allyAll ? allyOn + " 人" : string.Format("{0}（{1}锁）", allyOn, allyAll - allyOn));
                 it.SubItems.Add(hs.Count > 0 ? hs.Count + " 人" : "");
                 it.SubItems.Add(t.Desc + (t.PreviewOnly ? "　[未实装]" : ""));
                 if (allyOn > 1) it.BackColor = Color.FromArgb(255, 240, 220);
                 else if (allyOn == 1) it.BackColor = Color.FromArgb(228, 245, 232);
                 lvTalentDex.Items.Add(it);
-                if (t.Id == keep) it.Selected = true;
+                if (t.Id == TalentGroupKey(keep)) it.Selected = true;
             }
             lvTalentDex.EndUpdate();
             lblTalentCount.Text = string.Format("共 {0} 个　绿底 = 同道身上有　橙底 = 两名以上同道都有", lvTalentDex.Items.Count);
@@ -4671,14 +4701,26 @@ namespace WorldApartSaveEditor
             TalentInfo t;
             if (lvTalentHolders == null || !GameDatabase.Talents.TryGetValue(tid, out t)) return;
             selectedDexTalent = tid;
+            var grp = TalentGroupOf(tid);
             lblTalentTitle.Text = t.Name;
             lblTalentTitle.ForeColor = TalentQualityColor(t.Quality);
             var sb = new StringBuilder();
-            sb.AppendLine(string.Format("{0}　·　{1}　·　ID {2}{3}", t.QualityText, t.CategoryText, t.Id, t.PreviewOnly ? "　·　游戏里还没实装" : ""));
+            sb.AppendLine(string.Format("{0}　·　{1}　·　ID {2}{3}", t.QualityText, t.CategoryText, string.Join(" / ", grp.Select(x => x.Id)), t.PreviewOnly ? "　·　游戏里还没实装" : ""));
             sb.AppendLine();
             sb.AppendLine("效果：" + t.Desc);
             sb.AppendLine();
-            if (t.PoolId > 0)
+            if (grp.Count > 1)
+            {
+                sb.AppendLine(string.Format("这个天赋在游戏里有 {0} 个版本，效果完全一样，这里合并显示：", grp.Count));
+                foreach (var x in grp)
+                    sb.AppendLine(string.Format("  · ID {0}：{1}版，{2}{3}", x.Id, RealmNameOf(x.RealmId), x.PoolId > 0 ? x.PoolText + "随机天赋" : "固定天赋",
+                        x.PoolId > 0 ? (x.WorldCap > 0 ? string.Format("，世界上限 {0} 人", x.WorldCap) : "，世界上限不限") : ""));
+                sb.AppendLine(grp.All(x => x.PoolId == 0)
+                    ? "每个版本固定在不同的人身上（见下面），所以存档里会有不止一个人带着它。"
+                    : "随机生成时各版本分别计上限，所以全世界带着它的人可能不止一个（用修改器换上的不受限制）。");
+                sb.AppendLine("同道里同时有几个时是否叠加，以游戏「已获得天赋效果」为准。");
+            }
+            else if (t.PoolId > 0)
             {
                 sb.AppendLine(string.Format("来源：{0}随机天赋。NPC 的随机槽位如果是 {1} 号池，就有机会抽到；在【NPC 天赋】页可以直接给这种槽位换上。", t.PoolText, t.PoolId));
                 sb.AppendLine(t.WorldCap > 0
@@ -4687,7 +4729,8 @@ namespace WorldApartSaveEditor
             }
             else
                 sb.AppendLine("来源：固定天赋，不在随机池里，只有下面这些人的固定槽位才有（固定槽位游戏里换不掉）。");
-            var fixedCfg = GameDatabase.NpcList.SelectMany(n => n.Slots.Where(s => s.FixedTalentId == tid).Select(s => new { n, s })).ToList();
+            var grpIds = new HashSet<int>(grp.Select(x => x.Id));
+            var fixedCfg = GameDatabase.NpcList.SelectMany(n => n.Slots.Where(s => grpIds.Contains(s.FixedTalentId)).Select(s => new { n, s })).ToList();
             if (fixedCfg.Count > 0)
             {
                 sb.AppendLine();
@@ -4708,7 +4751,8 @@ namespace WorldApartSaveEditor
                 if (h.Spouse) rels.Add("道侣");
                 var it = new ListViewItem(NpcName(h.NpcId)) { Tag = h.NpcId };
                 it.SubItems.Add(rels.Count > 0 ? string.Join("·", rels) : "—");
-                it.SubItems.Add(string.Format("{0} 槽·{1}", h.SlotId, h.Fixed ? "固定" : "随机"));
+                TalentInfo hv; GameDatabase.Talents.TryGetValue(h.TalentId, out hv);
+                it.SubItems.Add(string.Format("{0} 槽·{1}{2}", h.SlotId, h.Fixed ? "固定" : "随机", grp.Count > 1 && hv != null ? "·" + RealmNameOf(hv.RealmId) + "版" : ""));
                 it.SubItems.Add(h.Dead ? "已故" : !h.Unlocked ? "槽位未解锁" : h.Ally ? "✔ 生效中" : "已解锁（不是同道）");
                 if (h.Dead) it.ForeColor = Color.FromArgb(170, 50, 50);
                 else if (h.Ally && h.Unlocked) it.ForeColor = Color.FromArgb(22, 120, 70);
