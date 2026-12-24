@@ -1529,7 +1529,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.7";
+            Text = "不问凡尘 · 存档修改器 v1.8";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1572,7 +1572,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.7", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.8", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1943,7 +1943,7 @@ namespace WorldApartSaveEditor
             Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系（会同步修炼结算进度）。某个 NPC 吃不了丹药、开悟助道 / 传功点不了时，用「修炼结算」里的修复按钮，也可以一次检查修复全部卡住的 NPC。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
             Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
             Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对她用【结缘】（在这里直接结缘不会播放动画）。");
-            Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。");
+            Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。最下面是灵根通玄：勾选哪些宗门已通玄（不用交道具），加成只在身为该宗门弟子时生效。");
             Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为、魂幡灵魂数；还能只改主角境界（属性、寿元保持不变，适合高难度突破卡住时用）。");
             Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）；下方可以学会辅助功法（同道的共鸣技能），并改共鸣境界（筑基 / 结丹共鸣加成）。");
             Item("背包物品", "添加物品、修改数量、删除物品。功法秘籍、丹药、未炼制法宝、璞石也能添加；任务物品会先确认。");
@@ -2410,9 +2410,161 @@ namespace WorldApartSaveEditor
             lblExploreInfo = new Label { Location = new Point(300, 80), Size = new Size(334, 40), ForeColor = Color.FromArgb(45, 75, 110) };
             grpExplore.Controls.AddRange(new Control[] { btnExplore, btnExploreMax, lblExploreInfo });
 
+            // ---- 灵根通玄 ----
+            var grpAwaken = new GroupBox
+            {
+                Text = "🌀 灵根通玄（勾选 = 已通玄；加成只在身为该宗门弟子时生效）",
+                Location = new Point(20, 640),
+                Size = new Size(1160, 300)
+            };
+            clbAwaken = new CheckedListBox { Location = new Point(14, 26), Size = new Size(700, 200), CheckOnClick = true, HorizontalScrollbar = true };
+            lblAwakenInfo = new Label { Location = new Point(730, 26), Size = new Size(415, 200), ForeColor = Color.FromArgb(45, 75, 110) };
+            var btnAwaken = new Button
+            {
+                Text = "写入灵根通玄",
+                Location = new Point(14, 238),
+                Size = new Size(160, 32),
+                BackColor = Color.FromArgb(22, 120, 70),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            btnAwaken.Click += (s, e) => SetSpiritRootAwakeningAndWrite();
+            var btnAwakenAll = new Button { Text = "全部勾选", Location = new Point(184, 238), Size = new Size(100, 32) };
+            btnAwakenAll.Click += (s, e) => { for (int i = 0; i < clbAwaken.Items.Count; i++) clbAwaken.SetItemChecked(i, true); };
+            var btnAwakenNone = new Button { Text = "全部取消", Location = new Point(294, 238), Size = new Size(100, 32) };
+            btnAwakenNone.Click += (s, e) => { for (int i = 0; i < clbAwaken.Items.Count; i++) clbAwaken.SetItemChecked(i, false); };
+            var lblAwakenTip = new Label
+            {
+                Text = "游戏里需要在对应宗门找 NPC、交 1 件宗门道具才能通玄；这里勾上就等于已经办过，不扣道具。",
+                Location = new Point(404, 246), AutoSize = true, ForeColor = Color.Gray
+            };
+            grpAwaken.Controls.AddRange(new Control[] { clbAwaken, lblAwakenInfo, btnAwaken, btnAwakenAll, btnAwakenNone, lblAwakenTip });
+
             pnl.AutoScroll = true;
-            pnl.Controls.AddRange(new Control[] { grpDao, grpSpirit, grpMisc, grpExplore });
+            pnl.Controls.AddRange(new Control[] { grpDao, grpSpirit, grpMisc, grpExplore, grpAwaken });
             tab.Controls.Add(pnl);
+        }
+
+        // =========================================================================
+        // 灵根通玄（tbsectspiritrootawakening：id = 宗门 id）
+        // playerModel.awakened_spirit_root_sects 是已通玄的宗门 id 集合；
+        // 战斗时游戏看「当前宗门」是否在集合里来决定给不给 buff，所以只改这个集合即可。
+        // =========================================================================
+        private CheckedListBox clbAwaken;
+        private Label lblAwakenInfo;
+        private const int SpiritRootSelfRefineNode = 1027; // 道途【灵根自炼】（散修用，结丹后生效）
+
+        private sealed class AwakenItem
+        {
+            public int SectId; public string Root; public string Npc; public string ItemName; public string Effect;
+            public override string ToString()
+            {
+                string sect; if (!MiscDatabase.Sects.TryGetValue(SectId, out sect)) sect = "宗门" + SectId;
+                return string.Format("{0}【{1}】 — {2}   （NPC {3}，需 {4}）", sect, Root, Effect, Npc, ItemName);
+            }
+        }
+
+        private static readonly AwakenItem[] AwakenItems =
+        {
+            new AwakenItem { SectId = 1, Root = "水", Npc = "姜玉衡", ItemName = "澄流珠", Effect = "水系伤害 +5%" },
+            new AwakenItem { SectId = 2, Root = "火", Npc = "桑烬慈", ItemName = "赤岩火种", Effect = "火系伤害 +5%" },
+            new AwakenItem { SectId = 3, Root = "土", Npc = "岳重山", ItemName = "定岳阵石", Effect = "土系伤害 +5%" },
+            new AwakenItem { SectId = 4, Root = "木", Npc = "叶半夏", ItemName = "云露芝", Effect = "木系伤害 +5%" },
+            new AwakenItem { SectId = 5, Root = "金", Npc = "燕惊鸿", ItemName = "剑魄砂", Effect = "金系伤害 +5%" },
+            new AwakenItem { SectId = 6, Root = "冰灵根", Npc = "寒砚松", ItemName = "守界冰髓", Effect = "冰暴伤害 +15%，结丹水系固定伤害 +20%" },
+            new AwakenItem { SectId = 7, Root = "阳灵根", Npc = "东方长旭", ItemName = "日精石", Effect = "炽痕伤害 +20%，破韧伤害 +10%" },
+            new AwakenItem { SectId = 8, Root = "雷灵根", Npc = "夜流彻", ItemName = "雷纹晶", Effect = "雷罚伤害 +10%" },
+            new AwakenItem { SectId = 9, Root = "暗灵根", Npc = "赫连孤", ItemName = "幽骨玉", Effect = "反击、反弹伤害 +10%" },
+            new AwakenItem { SectId = 10, Root = "毒灵根", Npc = "温宛央", ItemName = "绛雾果", Effect = "藤毒伤害 +10%" },
+        };
+
+        private static HashSet<int> ReadIntSet(MsgPackNode arr)
+        {
+            var set = new HashSet<int>();
+            if (arr != null && arr.Kind == MsgPackKind.Array && arr.ArrayItems != null)
+                foreach (var it in arr.ArrayItems) set.Add(it.AsInt32(0));
+            return set;
+        }
+
+        private static string SectNameOf(int id)
+        {
+            string s; return MiscDatabase.Sects.TryGetValue(id, out s) ? s : ("宗门" + id);
+        }
+
+        private void RefreshAwakeningUI()
+        {
+            if (clbAwaken == null) return;
+            clbAwaken.Items.Clear();
+            var pm = GetPlayerModelNode();
+            if (pm == null || pm.Kind != MsgPackKind.Map) { lblAwakenInfo.Text = "未加载存档。"; return; }
+            bool supported = pm.GetMapValue("awakened_spirit_root_sects") != null;
+            var awakened = ReadIntSet(pm.GetMapValue("awakened_spirit_root_sects"));
+            foreach (var a in AwakenItems) clbAwaken.Items.Add(a, awakened.Contains(a.SectId));
+
+            var cs = pm.GetMapValue("current_sect_id");
+            int curSect = cs != null ? cs.AsInt32(0) : 0;
+            var sb = new StringBuilder();
+            if (!supported) sb.AppendLine("⚠ 这个存档里还没有灵根通玄的数据（游戏版本较旧），写入时会自动补上。\r\n");
+            if (curSect > 0)
+            {
+                sb.AppendLine(string.Format("当前宗门：{0}", SectNameOf(curSect)));
+                var a = AwakenItems.FirstOrDefault(x => x.SectId == curSect);
+                if (a != null)
+                    sb.AppendLine(awakened.Contains(curSect)
+                        ? string.Format("✔ 本宗已通玄，加成生效中：{0}", a.Effect)
+                        : "✘ 本宗还没通玄，勾上本宗并写入后加成即生效。");
+            }
+            else
+            {
+                sb.AppendLine("当前是散修：宗门通玄加成都不生效（加入对应宗门后才生效）。");
+                bool selfRefine = false;
+                var tp = GetTalentPathNode();
+                if (tp != null) selfRefine = ReadIntSet(tp.GetMapValue("talent_path_learned_nodes")).Contains(SpiritRootSelfRefineNode);
+                sb.AppendLine(selfRefine
+                    ? "道途【灵根自炼】已学：结丹后每层五行真意的伤害加成额外 +2.5 个百分点。"
+                    : "散修可以在道途里学【灵根自炼】（6 点，结丹后生效）代替通玄。");
+            }
+            sb.AppendLine();
+            sb.AppendLine(string.Format("已通玄：{0}", awakened.Count == 0 ? "无" : string.Join("、", awakened.OrderBy(x => x).Select(SectNameOf))));
+            sb.AppendLine("每个宗门的通玄互不冲突，可以全部勾上；离开宗门不会丢失，重新加入后自动恢复。");
+            lblAwakenInfo.Text = sb.ToString();
+        }
+
+        private void SetSpiritRootAwakeningAndWrite()
+        {
+            if (currentSlot == null || GetPlayerModelNode() == null) { MessageBox.Show(this, "请先加载存档。", "提示"); return; }
+            var want = new HashSet<int>();
+            foreach (var o in clbAwaken.CheckedItems) want.Add(((AwakenItem)o).SectId);
+
+            ReloadIfDiskChanged();
+            var pm = GetPlayerModelNode();
+            if (pm == null) return;
+            var have = ReadIntSet(pm.GetMapValue("awakened_spirit_root_sects"));
+            var added = want.Where(x => !have.Contains(x)).OrderBy(x => x).ToList();
+            var removed = have.Where(x => !want.Contains(x) && AwakenItems.Any(a => a.SectId == x)).OrderBy(x => x).ToList();
+            if (added.Count == 0 && removed.Count == 0) { lblStatus.Text = "灵根通玄没有变化。"; RefreshAwakeningUI(); return; }
+
+            // 保留表外的未知 id，只增删这 10 个宗门
+            var final = have.Where(x => !removed.Contains(x)).Concat(added).Distinct().OrderBy(x => x).ToList();
+            pm.SetMapValue("awakened_spirit_root_sects", MsgPackNode.CreateArray(final.Select(x => MsgPackNode.CreateInt(x)).ToList()));
+
+            // 通玄过的宗门也标记为「听过介绍」，跟游戏里实际办理后的状态一致
+            var heard = ReadIntSet(pm.GetMapValue("heard_spirit_root_awakening_intro_sects"));
+            if (added.Any(x => !heard.Contains(x)) || pm.GetMapValue("heard_spirit_root_awakening_intro_sects") == null)
+                pm.SetMapValue("heard_spirit_root_awakening_intro_sects",
+                    MsgPackNode.CreateArray(heard.Concat(added).Distinct().OrderBy(x => x).Select(x => MsgPackNode.CreateInt(x)).ToList()));
+
+            // 取消通玄的宗门如果是「上次离开时带着通玄的宗门」，清掉，免得重新加入时提示“通玄已恢复”
+            var ld = pm.GetMapValue("last_departed_awakened_spirit_root_sect");
+            if (ld != null && removed.Contains(ld.AsInt32(0))) pm.SetMapValue("last_departed_awakened_spirit_root_sect", MsgPackNode.CreateInt(0));
+            else if (ld == null) pm.SetMapValue("last_departed_awakened_spirit_root_sect", MsgPackNode.CreateInt(0));
+
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshAwakeningUI();
+            var parts = new List<string>();
+            if (added.Count > 0) parts.Add("新增通玄：" + string.Join("、", added.Select(SectNameOf)));
+            if (removed.Count > 0) parts.Add("取消通玄：" + string.Join("、", removed.Select(SectNameOf)));
+            lblStatus.Text = string.Format("✅ {0}，已写入 [{1}]。", string.Join("；", parts), currentSlot.SlotName);
         }
 
         // =========================================================================
@@ -2690,6 +2842,7 @@ namespace WorldApartSaveEditor
             RefreshCompanionList();
             RefreshAlchemyTab();
             RefreshDifficultyUI();
+            RefreshAwakeningUI();
             var pm = GetPlayerModelNode();
             var tp = GetTalentPathNode();
             if (pm == null || tp == null || tp.Kind != MsgPackKind.Map)
