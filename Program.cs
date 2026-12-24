@@ -1514,7 +1514,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.3";
+            Text = "不问凡尘 · 存档修改器 v1.4";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1557,7 +1557,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.3", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.4", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1575,7 +1575,7 @@ namespace WorldApartSaveEditor
             pnlTop.Paint += (s, e) => e.Graphics.DrawLine(new Pen(ThemeBorder), 0, pnlTop.Height - 1, pnlTop.Width, pnlTop.Height - 1);
             var lblSlot = new Label { Text = "当前存档：", Location = new Point(14, 16), AutoSize = true, Font = new Font(Font, FontStyle.Bold), ForeColor = ThemeInk };
             cmbSlots = new ComboBox { Location = new Point(88, 12), Width = 470, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbSlots.SelectedIndexChanged += (s, e) => LoadSelectedSlot(false);
+            cmbSlots.SelectedIndexChanged += (s, e) => { if (!slotTextRefreshing) LoadSelectedSlot(false); };
             btnRefreshSlots = new Button { Text = "刷新存档列表", Location = new Point(568, 10), Size = new Size(108, 30) };
             btnRefreshSlots.Click += (s, e) => ScanDefaultSaveSlots();
             btnBrowseSlot = new Button { Text = "手动选档…", Location = new Point(682, 10), Size = new Size(90, 30) };
@@ -1727,6 +1727,18 @@ namespace WorldApartSaveEditor
             lblGameState.Text = running ? "● 游戏正在运行" : "● 游戏未运行";
             lblGameState.ForeColor = running ? Color.FromArgb(255, 196, 120) : Color.FromArgb(140, 220, 170);
             lblGameState.BackColor = running ? Color.FromArgb(70, 48, 30) : Color.FromArgb(28, 64, 50);
+        }
+
+        // 只刷新存档下拉框里当前项的文字（不重新读档）
+        private bool slotTextRefreshing;
+        private void RefreshCurrentSlotText()
+        {
+            int i = cmbSlots != null ? cmbSlots.SelectedIndex : -1;
+            if (i < 0) return;
+            slotTextRefreshing = true;
+            try { cmbSlots.Items[i] = cmbSlots.Items[i]; cmbSlots.SelectedIndex = i; }
+            finally { slotTextRefreshing = false; }
+            UpdateHeaderInfo();
         }
 
         private void UpdateHeaderInfo()
@@ -1917,13 +1929,13 @@ namespace WorldApartSaveEditor
             Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
             Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对她用【结缘】（在这里直接结缘不会播放动画）。");
             Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。");
-            Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为（突破仍在游戏里做）、魂幡灵魂数。");
+            Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为、魂幡灵魂数；还能只改主角境界（属性、寿元保持不变，适合高难度突破卡住时用）。");
             Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）；下方可以学会辅助功法（同道的共鸣技能），并改共鸣境界（筑基 / 结丹共鸣加成）。");
             Item("背包物品", "添加物品、修改数量、删除物品。功法秘籍、丹药、未炼制法宝、璞石也能添加；任务物品会先确认。");
             Item("法宝词条", "修改法宝主属性和词条、改品阶、加词条槽、清除洗练待确认的词条。");
             Item("本命法宝", "查看本命法宝和祭炼进度，直接改四件本命法宝的温养次数（决定加多少生命和攻击）。");
             Item("灵宠图鉴", "全部灵宠在哪里、结契要什么信物、每阶的材料和可选灵技；一键把结契或培养要用的物品补进背包；已结契的灵宠可以直接改等阶。");
-            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置；炼器等级与炼器天赋。");
+            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置；炼器等级与炼器天赋。");
             Item("声望 / 货币 / 难度", "灵石、宗门贡献、城镇贡献、15 个城镇和 10 个宗门的声望，地图迷雾全开，修改游戏难度（简单 / 困难 / 极难 / 地狱 / 灭世；灭世死亡会删档，会二次确认）。");
 
             Item("存档对比", "选两个存档（也可以选备份），列出哪里不一样。想改一个新东西时：在游戏里做这件事前后各存一次档，拿来一比，就知道它改了存档的哪里。");
@@ -5881,7 +5893,7 @@ namespace WorldApartSaveEditor
                 lblAttrHint.Text = PercentAttrs.Contains(id) ? "这是百分比属性：0.1 = 10%" : "";
             };
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 184 };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 232 };
             var lblMod = new Label { Text = "选中属性的本工具加成：", Location = new Point(2, 14), AutoSize = true };
             numAttrMod = new NumericUpDown { Location = new Point(160, 10), Width = 110, DecimalPlaces = 3, Increment = 1, Minimum = -99999, Maximum = 99999 };
             var btnMod = new Button { Text = "写入加成", Location = new Point(280, 7), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
@@ -5919,6 +5931,15 @@ namespace WorldApartSaveEditor
             lblSoulInfo = new Label { Location = new Point(486, 156), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
             bottom.Controls.AddRange(new Control[] { lblCult, numCultExp, lblCultMax, lblRes, numCultReserve, btnCult, btnCultFull, lblCultInfo, lblSoul, numSoul, btnSoul, btnSoulFull, lblSoulInfo });
 
+            // 主角境界：只改 cultivate_layer_id，属性/寿元不动。游戏读档时只有层数为 0 的新档才会按层重算属性（GameWorldModel.AfterDeserialize）
+            var lblPLayer = new Label { Text = "主角境界：", Location = new Point(2, 200), AutoSize = true };
+            cmbPlayerLayer = new ComboBox { Location = new Point(160, 196), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 20 };
+            foreach (var li in MiscDatabase.Layers) cmbPlayerLayer.Items.Add(li);
+            var btnPLayer = new Button { Text = "只改境界（属性不变）", Location = new Point(370, 193), Size = new Size(170, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnPLayer.Click += (s, e) => SetPlayerLayerAndWrite();
+            lblPLayerInfo = new Label { Location = new Point(548, 200), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
+            bottom.Controls.AddRange(new Control[] { lblPLayer, cmbPlayerLayer, btnPLayer, lblPLayerInfo });
+
             pnl.Controls.Add(lvAttrs);
             pnl.Controls.Add(bottom);
             pnl.Controls.Add(top);
@@ -5927,7 +5948,8 @@ namespace WorldApartSaveEditor
 
         // ---------------- 主角修为 / 魂幡 ----------------
         private NumericUpDown numCultExp, numCultReserve, numSoul;
-        private Label lblCultMax, lblCultInfo, lblSoulInfo;
+        private Label lblCultMax, lblCultInfo, lblSoulInfo, lblPLayerInfo;
+        private ComboBox cmbPlayerLayer;
         private long cultLayerExp = 0;   // 当前层要的修为
 
         private void RefreshCultivationUI()
@@ -5947,9 +5969,16 @@ namespace WorldApartSaveEditor
             bool blocked = c != null && c.GetMapValue("realm_breakthrough_blocked") != null && c.GetMapValue("realm_breakthrough_blocked").AsBool(false);
             string next = "";
             var nl = li != null ? MiscDatabase.Layers.Where(x => x.Id > li.Id).OrderBy(x => x.Id).FirstOrDefault() : null;
-            if (nl != null && nl.Realm != li.Realm && (!nl.IsOpen || blocked)) next = "下一个大境界【" + RealmNameOf(nl.Realm) + "】游戏还没开放，修为满了也突破不了。";
+            if (nl != null && nl.Realm != li.Realm && !nl.IsOpen) next = "下一个大境界【" + RealmNameOf(nl.Realm) + "】游戏还没开放，修为满了也突破不了。";
+            else if (nl != null && nl.Realm != li.Realm && blocked) next = "修为已满，要突破到【" + RealmNameOf(nl.Realm) + "】（突破不了的话，可以用下面的“只改境界”直接跳过）。";
             lblCultInfo.Text = c == null ? "" : string.Format("当前 {0}。只改修为数值，突破还在游戏里做。{1}",
                 li != null ? li.Name : "第 " + layer + " 层", next);
+            if (cmbPlayerLayer != null)
+            {
+                cmbPlayerLayer.Enabled = c != null && c.GetMapValue("cultivate_layer_id") != null;
+                cmbPlayerLayer.SelectedItem = li;
+                lblPLayerInfo.Text = c == null ? "" : "属性、寿元保持现在的值，不按新境界重算。";
+            }
 
             var sb = GetPlayerModelNode() != null ? GetPlayerModelNode().GetMapValue("soul_banner") : null;
             bool hasSoul = sb != null && sb.Kind == MsgPackKind.Map;
@@ -5988,6 +6017,59 @@ namespace WorldApartSaveEditor
             if (!WriteCurrentSaveImmediately(false)) return;
             RefreshDaoTabUI();
             lblStatus.Text = string.Format("✅ 已把本层修为改为 {0:N0}{1}，并写入 [{2}]。", exp, rn != null ? "、储备修为 " + res.ToString("N0") : "", currentSlot.SlotName);
+        }
+
+        // 只改主角境界：写 cultivate_layer_id，本层修为清零，解除突破卡住标记；base_attrs（含寿元）一概不动。
+        // 游戏只在 ApplyLayerBaseAttrs 里按层覆盖属性，它只在突破 / 自动升层 / 新档初始化时调用，读档不会调用。
+        // 正常突破会发的天道点、灵根点、选配材料属性这里都不发。
+        private void SetPlayerLayerAndWrite()
+        {
+            if (currentSlot == null) return;
+            var li = cmbPlayerLayer.SelectedItem as LayerInfo;
+            if (li == null) { MessageBox.Show(this, "请选择境界。", "提示"); return; }
+            var c0 = GetCombatNode();
+            var ln0 = c0 != null ? c0.GetMapValue("cultivate_layer_id") : null;
+            if (ln0 == null) { MessageBox.Show(this, "存档里没找到主角境界数据。", "错误"); return; }
+            int cur = ln0.AsInt32(0);
+            var cl = MiscDatabase.Layers.FirstOrDefault(x => x.Id == cur);
+            string curName = cl != null ? cl.Name : "第 " + cur + " 层";
+            if (cur == li.Id) { lblStatus.Text = "主角已经是【" + li.Name + "】，不用改。"; return; }
+            if (!li.IsOpen && MessageBox.Show(this,
+                    string.Format("【{0}】在当前游戏版本里还没开放（游戏目前最高开放到 {1}）。\n设成没开放的境界，游戏里可能显示异常或卡住。\n\n确定还要继续吗？",
+                        li.Name, MiscDatabase.Layers.Where(x => x.IsOpen).Select(x => x.Name).LastOrDefault() ?? "?"),
+                    "境界未开放", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+            string down = li.Id < cur ? "\n· 这是往低处改：以后在游戏里升层时，属性会按低境界那一层的表重算，会掉属性。" : "";
+            string msg = string.Format(
+                "把主角境界从【{0}】改成【{1}】。\n\n" +
+                "· 属性、寿元保持现在的值，不会按新境界重算；\n" +
+                "· 正常突破会给的天道点、灵根点、突破材料加成都不会给；\n" +
+                "· 本层修为清零，“需要突破”的卡住标记会解除；\n" +
+                "· 以后在游戏里正常升一层时，属性会按那一层的表重新算（游戏本身的规则）；\n" +
+                "· 剧情里等“突破”事件的任务不会因为这次修改而推进。{2}\n\n确定写入吗？（写入前会自动备份）",
+                curName, li.Name, down);
+            if (MessageBox.Show(this, msg, "只改境界", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            ReloadIfDiskChanged();
+            var c = GetCombatNode();
+            var ln = c != null ? c.GetMapValue("cultivate_layer_id") : null;
+            if (ln == null) { MessageBox.Show(this, "存档里没找到主角境界数据。", "错误"); return; }
+            ln.SetIntValue(li.Id);
+            var ex = c.GetMapValue("cultivate_exp");
+            if (ex != null && ex.AsInt64(0) != 0) ex.SetIntValue(0);
+            foreach (var k in new[] { "realm_breakthrough_blocked", "phase_breakthrough_blocked" })
+            {
+                var b = c.GetMapValue(k);
+                if (b != null && b.AsBool(false)) b.SetBoolValue(false);
+            }
+            var pend = c.GetMapValue("pending_realm_breakthrough_context");
+            if (pend != null && pend.Kind != MsgPackKind.Nil) c.SetMapValue("pending_realm_breakthrough_context", CreateNil());
+            if (!WriteCurrentSaveImmediately(false)) return;
+            bool metaOk = UpdateMetaRealm(currentSlot.MetaPath, li);
+            currentSlot.RealmText = li.Name;
+            RefreshCurrentSlotText();
+            RefreshDaoTabUI();
+            lblStatus.Text = string.Format("✅ 已把主角境界从【{0}】改为【{1}】（属性不变），并写入 [{2}]{3}。", curName, li.Name, currentSlot.SlotName, metaOk ? "（含读档列表显示）" : "");
         }
 
         private void SetSoulCountAndWrite()
@@ -7611,7 +7693,11 @@ namespace WorldApartSaveEditor
         private Label lblRecipeSummary;
         private ListView lvRecipes;
         private Label lblRecipeSel;
-        private CheckedListBox clbPillEffects;
+        // 药效槽：游戏规定一个丹方最多 4 条药效（tbconstants.alchemy ALCHEMY_MAX_EFFECTS），同一个药效可以重复出现
+        private const int MaxPillEffects = 4;
+        private const string PillSlotEmpty = "（空）";
+        private ComboBox[] cmbPillEffectSlots;
+        private Label lblPillEffectNote;
         private ComboBox cmbRecipeGrade;
         private Button btnRecipeWrite;
         private ListView lvPillTalents;
@@ -7645,9 +7731,24 @@ namespace WorldApartSaveEditor
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 210 };
             lblRecipeSel = new Label { Location = new Point(4, 6), Size = new Size(1100, 22), Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120), Text = "选一个丹方，可以修改它的药效词条和最佳品级；没收录的丹方可以补录进图鉴。" };
-            var le = new Label { Text = "药效词条（打勾 = 有）：", Location = new Point(4, 32), AutoSize = true };
-            clbPillEffects = new CheckedListBox { Location = new Point(4, 52), Size = new Size(620, 150), CheckOnClick = true, MultiColumn = false, HorizontalScrollbar = true };
-            foreach (var ef in PillDatabase.Effects) clbPillEffects.Items.Add(ef);
+            var le = new Label { Text = "药效词条（最多 " + MaxPillEffects + " 条，同一个药效可以重复选）：", Location = new Point(4, 32), AutoSize = true };
+            cmbPillEffectSlots = new ComboBox[MaxPillEffects];
+            var slotCtls = new List<Control>();
+            for (int si = 0; si < MaxPillEffects; si++)
+            {
+                slotCtls.Add(new Label { Text = "药效 " + (si + 1) + "：", Location = new Point(4, 58 + si * 30), AutoSize = true });
+                var cb = new ComboBox { Location = new Point(62, 54 + si * 30), Width = 520, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 21 };
+                cb.Items.Add(PillSlotEmpty);
+                foreach (var ef in PillDatabase.Effects) cb.Items.Add(ef);
+                cb.SelectedIndex = 0;
+                cmbPillEffectSlots[si] = cb;
+                slotCtls.Add(cb);
+            }
+            var btnSlotClear = new Button { Text = "清空药效", Location = new Point(530, 26), Size = new Size(90, 26) };
+            btnSlotClear.Click += (s, e) => { foreach (var cb in cmbPillEffectSlots) cb.SelectedIndex = 0; };
+            slotCtls.Add(btnSlotClear);
+            lblPillEffectNote = new Label { Location = new Point(4, 176), Size = new Size(620, 30), ForeColor = Color.FromArgb(170, 60, 30) };
+            slotCtls.Add(lblPillEffectNote);
             var lg = new Label { Text = "最佳品级：", Location = new Point(640, 56), AutoSize = true };
             cmbRecipeGrade = new ComboBox { Location = new Point(712, 52), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbRecipeGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶", "神阶" });
@@ -7658,7 +7759,8 @@ namespace WorldApartSaveEditor
                 Location = new Point(640, 132), Size = new Size(460, 70), ForeColor = Color.FromArgb(120, 90, 40),
                 Text = "只改药效词条和最佳品级；药材记录、丹毒、炼制次数保持原样（要靠自己去炼）。\r\n补录的丹方：炼制次数记 1、丹毒 0、没有药材记录。"
             };
-            bottom.Controls.AddRange(new Control[] { lblRecipeSel, le, clbPillEffects, lg, cmbRecipeGrade, btnRecipeWrite, lnote });
+            bottom.Controls.AddRange(new Control[] { lblRecipeSel, le, lg, cmbRecipeGrade, btnRecipeWrite, lnote });
+            bottom.Controls.AddRange(slotCtls.ToArray());
 
             tRecipe.Padding = new Padding(6);
             tRecipe.Controls.Add(lvRecipes);
@@ -7813,11 +7915,23 @@ namespace WorldApartSaveEditor
             var r = PillDatabase.Recipes.FirstOrDefault(x => x.Id == rid);
             var ent = GetRecipeManualMap(false);
             var e = ent != null ? ent.GetMapValueByInt(rid) : null;
-            var have = new HashSet<int>();
+            var have = new List<int>();
             var ids = e != null ? e.GetMapValue("alchemy_recipe_manual_entry_effect_ids") : null;
             if (ids != null && ids.Kind == MsgPackKind.Array) foreach (var x in ids.ArrayItems) have.Add(x.AsInt32(0));
-            for (int i = 0; i < clbPillEffects.Items.Count; i++)
-                clbPillEffects.SetItemChecked(i, have.Contains(((PillEffectInfo)clbPillEffects.Items[i]).Id));
+            var unknown = new List<int>();
+            int slot = 0;
+            foreach (var id in have)
+            {
+                var ef = PillDatabase.Effects.FirstOrDefault(x => x.Id == id);
+                if (ef == null) { unknown.Add(id); continue; }
+                if (slot < MaxPillEffects) cmbPillEffectSlots[slot++].SelectedItem = ef;
+            }
+            for (; slot < MaxPillEffects; slot++) cmbPillEffectSlots[slot].SelectedIndex = 0;
+            var notes = new List<string>();
+            int known = have.Count - unknown.Count;
+            if (known > MaxPillEffects) notes.Add(string.Format("存档里有 {0} 条药效，超过游戏上限 {1} 条；这里只显示前 {1} 条，写入时多出来的会去掉。", known, MaxPillEffects));
+            if (unknown.Count > 0) notes.Add("存档里有本工具不认识的药效 ID " + string.Join("、", unknown) + "；写入时在不超过 " + MaxPillEffects + " 条的前提下保留（排在槽里的药效后面）。");
+            lblPillEffectNote.Text = string.Join("\r\n", notes);
             int grade = e != null && e.GetMapValue("alchemy_recipe_manual_entry_best_grade") != null ? e.GetMapValue("alchemy_recipe_manual_entry_best_grade").AsInt32(1) : 1;
             // 下拉框固定有玄阶/地阶/天阶/神阶；存档里比神阶还高的值临时多加一项，原样保留，不会被降级
             while (cmbRecipeGrade.Items.Count > 4) cmbRecipeGrade.Items.RemoveAt(4);
@@ -7836,8 +7950,9 @@ namespace WorldApartSaveEditor
             int rid = selectedRecipeId;
             var r = PillDatabase.Recipes.FirstOrDefault(x => x.Id == rid);
             if (r == null || !r.Enabled) { MessageBox.Show(this, "这个丹方游戏还没开放。", "提示"); return; }
+            // 按槽的顺序取药效，空槽跳过；同一个药效可以出现多次
             var chosen = new List<int>();
-            for (int i = 0; i < clbPillEffects.Items.Count; i++) if (clbPillEffects.GetItemChecked(i)) chosen.Add(((PillEffectInfo)clbPillEffects.Items[i]).Id);
+            foreach (var cb in cmbPillEffectSlots) { var ef = cb.SelectedItem as PillEffectInfo; if (ef != null) chosen.Add(ef.Id); }
             int grade = cmbRecipeGrade.SelectedIndex + 1;
             ReloadIfDiskChanged();
             var ent = GetRecipeManualMap(true);
@@ -7859,12 +7974,12 @@ namespace WorldApartSaveEditor
                 e.SetMapValue("alchemy_recipe_manual_entry_last_crafted_at", MsgPackNode.CreateInt(now));
                 SetIntKeyValue(ent, rid, e);
             }
-            // 药效：保留原来还勾着的（原顺序），新勾的加在后面
+            // 药效：按槽里的顺序写；本工具不认识的药效 ID 在不超过上限的前提下保留在后面
             var idsNode = e.GetMapValue("alchemy_recipe_manual_entry_effect_ids");
             var old = new List<int>();
             if (idsNode != null && idsNode.Kind == MsgPackKind.Array) foreach (var x in idsNode.ArrayItems) old.Add(x.AsInt32(0));
-            var result = old.Where(chosen.Contains).ToList();
-            foreach (var id in chosen) if (!result.Contains(id)) result.Add(id);
+            var result = new List<int>(chosen);
+            foreach (var id in old) if (result.Count < MaxPillEffects && !PillDatabase.Effects.Any(x => x.Id == id)) result.Add(id);
             if (!old.SequenceEqual(result))
                 e.SetMapValue("alchemy_recipe_manual_entry_effect_ids", MsgPackNode.CreateArray(result.Select(x => MsgPackNode.CreateInt(x)).ToList()));
             var gNode = e.GetMapValue("alchemy_recipe_manual_entry_best_grade");
@@ -8151,6 +8266,29 @@ namespace WorldApartSaveEditor
                 if (metaNode.Kind != MsgPackKind.Map) return false;
                 var n = metaNode.GetMapValue(key);
                 if (n != null) n.SetIntValue(value); else metaNode.SetMapValue(key, MsgPackNode.CreateInt(value));
+                byte[] newPlain = metaNode.ToBytes();
+                WriteFileAtomic(metaPath, enc ? SimpleSaveCrypto.Encrypt(newPlain) : newPlain);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // 读档列表里显示的境界：旧版 meta 存文字 cultivationLevelText，结丹期版本起存层级 id cultivateLayerId；有哪个改哪个
+        private static bool UpdateMetaRealm(string metaPath, LayerInfo li)
+        {
+            if (!File.Exists(metaPath)) return false;
+            try
+            {
+                bool enc;
+                byte[] plainMeta = SimpleSaveCrypto.DecryptOrPassThrough(File.ReadAllBytes(metaPath), out enc);
+                var metaNode = MsgPackNode.Parse(plainMeta);
+                if (metaNode.Kind != MsgPackKind.Map) return false;
+                bool any = false;
+                var t = metaNode.GetMapValue("cultivationLevelText");
+                if (t != null && t.Kind == MsgPackKind.String) { metaNode.SetMapValue("cultivationLevelText", MsgPackNode.CreateString(li.Name)); any = true; }
+                var n = metaNode.GetMapValue("cultivateLayerId");
+                if (n != null && n.Kind != MsgPackKind.Nil) { n.SetIntValue(li.Id); any = true; }
+                if (!any) return false;
                 byte[] newPlain = metaNode.ToBytes();
                 WriteFileAtomic(metaPath, enc ? SimpleSaveCrypto.Encrypt(newPlain) : newPlain);
                 return true;

@@ -24,3 +24,7 @@ for i in arr('CurrencyItemIds') + [220004, 50000]:
 talents = {r['id'] for r in T('tbnpctalent')}
 print('  默认天赋 106001 存在', ok(106001 in talents))
 print('  默认词条 20023 存在', ok(20023 in {r['id'] for r in T('tbalchemyartifactaffixpool')}))
+alc = json.load(open(os.path.join(L, 'tbconstants.alchemy.json'), encoding='utf-8'))
+alc = alc[0] if isinstance(alc, list) else alc.get('rows', [alc])[0] if 'rows' in alc else alc
+m = re.search(r'MaxPillEffects\s*=\s*(\d+)', src)
+print('  丹方药效上限 MaxPillEffects', m and int(m.group(1)), '表里 ALCHEMY_MAX_EFFECTS', alc.get('ALCHEMY_MAX_EFFECTS'), ok(m and int(m.group(1)) == alc.get('ALCHEMY_MAX_EFFECTS')))
