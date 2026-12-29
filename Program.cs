@@ -1372,6 +1372,10 @@ namespace WorldApartSaveEditor
     // 奇遇副产物（有服用上限、加永久属性）：RecipeId > 0 按丹药记，= 0 按普通物品记
     public class SpecialPillEffect { public int Index; public int AttrId; public double Value; }
     public class SpecialPillInfo { public int ItemId; public string Name; public int RecipeId; public int Limit; public string Extra; public List<SpecialPillEffect> Effects = new List<SpecialPillEffect>(); }
+    // 属性果实：吃了永久加属性，没有服用上限；QuestId = 发它的任务（0 = 没查到来源）
+    public class FruitInfo { public int ItemId; public string Name; public int Realm; public int QuestId; public List<KeyValuePair<int, double>> Effects = new List<KeyValuePair<int, double>>(); }
+    public class FruitLineInfo { public string LineName; public string Person; public int NpcId; public string Prereq; public string Start; }
+    public class FruitStepInfo { public int QuestId; public int RewardQuestId; public string Name; public string Goals; }
     public class PillTalentInfo { public int Id; public string Name; public string Phase; public string Desc; public List<PillTalentLevel> Levels = new List<PillTalentLevel>(); }
 
     public static class PillDatabase
@@ -1382,6 +1386,9 @@ namespace WorldApartSaveEditor
         public static List<PillUseLimitBonus> UseLimitBonuses = new List<PillUseLimitBonus>();
         public static List<SpecialPillInfo> Specials = new List<SpecialPillInfo>();
         public static Dictionary<int, int> ItemUseLimits = new Dictionary<int, int>();   // 不是丹方丹、但限次加永久属性的物品 → 上限
+        public static List<FruitInfo> Fruits = new List<FruitInfo>();                                    // 属性果实（物品类型 24）
+        public static Dictionary<int, FruitLineInfo> FruitLines = new Dictionary<int, FruitLineInfo>();   // 发果实的任务 id → 支线
+        public static List<FruitStepInfo> FruitSteps = new List<FruitStepInfo>();
         public static SpecialPillInfo SpecialOf(int itemId) { return Specials.FirstOrDefault(x => x.ItemId == itemId); }
         // 丹药累计永久属性的总上限（ALCHEMY_PERM_ATTR_TOTAL_CAP，百分比属性要 /1000）
         public static Dictionary<int, long> PermTotalCaps = new Dictionary<int, long>();
@@ -1425,6 +1432,20 @@ namespace WorldApartSaveEditor
                             Specials.Add(sp);
                             break;
                         }
+                    case "fruit":
+                        {
+                            var f = new FruitInfo { ItemId = id, Name = p[2], Realm = int.Parse(p[3]), QuestId = int.Parse(p[5]) };
+                            foreach (var ef in p[4].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                                f.Effects.Add(new KeyValuePair<int, double>(int.Parse(ef.Split(':')[0]), double.Parse(ef.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture)));
+                            Fruits.Add(f);
+                            break;
+                        }
+                    case "fruitline":
+                        FruitLines[id] = new FruitLineInfo { LineName = p[2], Person = p[3], NpcId = int.Parse(p[4]), Prereq = p[5], Start = p[6] };
+                        break;
+                    case "fruitstep":
+                        FruitSteps.Add(new FruitStepInfo { QuestId = id, RewardQuestId = int.Parse(p[2]), Name = p[3], Goals = p.Length > 4 ? p[4] : "" });
+                        break;
                     case "permcap":
                         PermTotalCaps[id] = long.Parse(p[2]);
                         break;
@@ -1481,14 +1502,9 @@ namespace WorldApartSaveEditor
     // =========================================================================
     // 5. 主窗口 UI
     // =========================================================================
-    public class MainForm : Form
+    public partial class MainForm : Form
     {
         private ComboBox cmbSlots;
-        private Button btnRefreshSlots;
-        private Button btnBrowseSlot;
-        private Button btnBackupNow;
-        private Button btnRestoreBackup;
-        private Button btnTopSaveNow;
         private Button btnSaveChanges;
         private CheckBox chkAutoLockEdits;
         private bool warnedGameRunning = false;
@@ -1498,7 +1514,7 @@ namespace WorldApartSaveEditor
         // 道途与角色属性页控件
         private Label lblPlayerSummary;
         private NumericUpDown numPathPoints;
-        private ListBox lstLearnedNodes;
+        private SmartList lvDaoNodes;
         private Button btnResetDaoPath;
         private NumericUpDown numSpiritPoints;
         private Button btnResetSpiritRoots;
@@ -1515,16 +1531,14 @@ namespace WorldApartSaveEditor
         private CheckBox chkDemonQiForce;
 
         // 背包物品页控件
-        private ListView lvBag;
+        private SmartList lvBag;
         private NumericUpDown numBagCount;
         private Label lblBagSummary;
         private TextBox txtSearchItem;
-        private ComboBox cmbItemBag;
         private CheckBox chkShowUnverified;
-        private ListView lvAddItems;
+        private SmartList lvAddItems;
         private Label lblItemDesc;
         private NumericUpDown numAddCount;
-        private Label lblPillGrade;
         private ComboBox cmbPillGrade;
 
         // NPC 天赋修改页控件
@@ -1532,14 +1546,12 @@ namespace WorldApartSaveEditor
         private CheckBox chkOnlyCompanion;
         private CheckBox chkOnlyInSave;
         private CheckBox chkOnlyDead;
-        private ListView lvNpcs;
+        private SmartList lvNpcs;
 
         private Label lblNpcTitle;
-        private TextBox txtNpcSheetRef;
+        private WrapLabel txtNpcSheetRef;
         private NumericUpDown numNpcIntimacy;
 
-        private TextBox txtFilterTalent;
-        private ComboBox cmbFilterQuality;
         // NPC 天赋槽数量：炼气/筑基/结丹/元婴/化神各开一个（结丹期版本起最多 5 个）
         private const int MaxTalentSlots = 5;
         private CheckBox[] chkSlotEnabled = new CheckBox[MaxTalentSlots];
@@ -1569,9 +1581,9 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.8.2";
+            Text = "不问凡尘 · 存档修改器 v" + AppVersion;
             Size = new Size(1440, 900);
-            MinimumSize = new Size(1280, 800);
+            MinimumSize = new Size(1180, 760);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
 
@@ -1585,204 +1597,8 @@ namespace WorldApartSaveEditor
         }
 
         // =========================================================================
-        // 界面：深色标题栏 + 工具栏 + 左侧分组导航 + 隐藏页签的主区域 + 底部状态栏
         // =========================================================================
-        private static readonly Color ThemeInk = Color.FromArgb(30, 42, 56);
-        private static readonly Color ThemeSide = Color.FromArgb(36, 52, 71);
-        private static readonly Color ThemeSideHover = Color.FromArgb(48, 69, 94);
-        private static readonly Color ThemeGold = Color.FromArgb(201, 160, 99);
-        private static readonly Color ThemePage = Color.FromArgb(245, 246, 248);
-        private static readonly Color ThemeGreen = Color.FromArgb(34, 125, 85);
-        private static readonly Color ThemeBorder = Color.FromArgb(168, 178, 192);
 
-        private Label lblHeaderSub;
-        private Label lblGameVersion;
-        private Label lblGameState;
-        private readonly List<KeyValuePair<Button, TabPage>> navItems = new List<KeyValuePair<Button, TabPage>>();
-
-        private void BuildUI()
-        {
-            BackColor = ThemePage;
-
-            // ---------- 标题栏 ----------
-            var pnlHeader = new Panel { Dock = DockStyle.Top, Height = 58, BackColor = ThemeInk };
-            var lblTitle = new Label
-            {
-                Text = "不问凡尘 · 存档修改器",
-                Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
-            };
-            var lblVer = new Label { Text = "v1.8.2", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
-            lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
-            lblGameState = new Label
-            {
-                Text = "", AutoSize = false, Size = new Size(190, 26), TextAlign = ContentAlignment.MiddleCenter,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right, Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold)
-            };
-            DetectInstalledGameVersion();
-            bool outdated = installedSteamBuild > 0 && installedSteamBuild != TargetSteamBuild;
-            lblGameVersion = new Label { Text = VersionHeaderText(), Location = new Point(292, 36), AutoSize = true, ForeColor = outdated ? Color.FromArgb(255, 196, 120) : Color.FromArgb(150, 165, 182), Font = new Font("Microsoft YaHei UI", 8.5f, outdated ? FontStyle.Bold : FontStyle.Regular) };
-            pnlHeader.Controls.AddRange(new Control[] { lblTitle, lblVer, lblHeaderSub, lblGameState, lblGameVersion });
-            pnlHeader.Resize += (s, e) => lblGameState.Location = new Point(pnlHeader.Width - lblGameState.Width - 16, 16);
-
-            // ---------- 工具栏 ----------
-            var pnlTop = new Panel { Dock = DockStyle.Top, Height = 50, BackColor = Color.White, Padding = new Padding(12, 0, 12, 0) };
-            pnlTop.Paint += (s, e) => e.Graphics.DrawLine(new Pen(ThemeBorder), 0, pnlTop.Height - 1, pnlTop.Width, pnlTop.Height - 1);
-            var lblSlot = new Label { Text = "当前存档：", Location = new Point(14, 16), AutoSize = true, Font = new Font(Font, FontStyle.Bold), ForeColor = ThemeInk };
-            cmbSlots = new ComboBox { Location = new Point(88, 12), Width = 470, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbSlots.SelectedIndexChanged += (s, e) => { if (!slotTextRefreshing) LoadSelectedSlot(false); };
-            btnRefreshSlots = new Button { Text = "刷新存档列表", Location = new Point(568, 10), Size = new Size(108, 30) };
-            btnRefreshSlots.Click += (s, e) => ScanDefaultSaveSlots();
-            btnBrowseSlot = new Button { Text = "手动选档…", Location = new Point(682, 10), Size = new Size(90, 30) };
-            btnBrowseSlot.Click += (s, e) => BrowseSaveFile();
-            btnBackupNow = new Button { Text = "备份此档", Location = new Point(778, 10), Size = new Size(84, 30) };
-            btnBackupNow.Click += (s, e) => ManualBackupCurrentSlot();
-            btnRestoreBackup = new Button { Text = "还原备份…", Location = new Point(868, 10), Size = new Size(90, 30) };
-            btnRestoreBackup.Click += (s, e) => RestoreFromBackup();
-            btnUndo = new Button { Text = "撤销上一次修改", Location = new Point(964, 10), Size = new Size(150, 30), Enabled = false };
-            btnUndo.Click += (s, e) => UndoLastChange();
-            btnTopSaveNow = new Button
-            {
-                Text = "保存到选中存档", Size = new Size(150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold)
-            };
-            btnTopSaveNow.Click += (s, e) => WriteCurrentSaveImmediately(true);
-            pnlTop.Controls.AddRange(new Control[] { lblSlot, cmbSlots, btnRefreshSlots, btnBrowseSlot, btnBackupNow, btnRestoreBackup, btnUndo, btnTopSaveNow });
-            pnlTop.Resize += (s, e) => btnTopSaveNow.Location = new Point(pnlTop.Width - btnTopSaveNow.Width - 14, 9);
-
-            // 后台锁定开关放到【使用教程】页的高级设置里
-            chkAutoLockEdits = new CheckBox
-            {
-                Text = "后台锁定 NPC 天赋：游戏开着时，若游戏重新写入了当前选中的存档，自动把已改的 NPC 天赋再写回去（不动道途/灵根/好感，也不碰其他存档）",
-                AutoSize = true, Checked = false, ForeColor = Color.FromArgb(35, 70, 135)
-            };
-
-            // ---------- 底部状态栏 ----------
-            var pnlBottom = new Panel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(14, 6, 14, 6), BackColor = Color.White };
-            pnlBottom.Paint += (s, e) => e.Graphics.DrawLine(new Pen(ThemeBorder), 0, 0, pnlBottom.Width, 0);
-            btnSaveChanges = new Button
-            {
-                Text = "保存到选中存档（自动备份）", Dock = DockStyle.Right, Width = 240,
-                BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font.FontFamily, 10f, FontStyle.Bold)
-            };
-            btnSaveChanges.Click += (s, e) => WriteCurrentSaveImmediately(true);
-            lblStatus = new Label { Text = "就绪。", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(25, 55, 105) };
-            pnlBottom.Controls.Add(lblStatus);
-            pnlBottom.Controls.Add(btnSaveChanges);
-
-            // ---------- 主区域（隐藏页签头，用左侧导航切换） ----------
-            var tabs = new TabControl { Dock = DockStyle.Fill, Appearance = TabAppearance.FlatButtons, ItemSize = new Size(0, 1), SizeMode = TabSizeMode.Fixed };
-            mainTabs = tabs;
-            var tabHelp = new TabPage("使用教程");
-            var tabNpc = new TabPage("NPC 天赋"); npcTabPage = tabNpc;
-            var tabComp = new TabPage("同道 / 道侣 / 洞府");
-            var tabDao = new TabPage("道途 / 灵根 / 善恶 / 魅力 / 魔气");
-            var tabAttr = new TabPage("属性 / 精力");
-            var tabLearn = new TabPage("功法心法");
-            var tabBag = new TabPage("背包物品");
-            var tabArt = new TabPage("法宝词条");
-            var tabSig = new TabPage("本命法宝");
-            var tabPet = new TabPage("灵宠图鉴");
-            var tabTalentDex = new TabPage("天赋图鉴");
-            var tabAlchemy = new TabPage("炼丹 / 炼器");
-            var tabRep = new TabPage("声望 / 货币 / 迷雾 / 难度");
-            var tabCompare = new TabPage("存档对比");
-            var tabDonate = new TabPage("支持作者");
-
-            BuildNpcTab(tabNpc);
-            BuildCompanionTab(tabComp);
-            BuildDaoTab(tabDao);
-            BuildAttrTab(tabAttr);
-            BuildLearnTab(tabLearn);
-            BuildBagTab(tabBag);
-            BuildArtifactTab(tabArt);
-            BuildSigTab(tabSig);
-            BuildPetTab(tabPet);
-            BuildTalentDexTab(tabTalentDex);
-            BuildRepTab(tabRep);          // 要在炼丹页之前（炼丹/炼器分组从这里移过去）
-            BuildAlchemyTab(tabAlchemy);
-            BuildHelpTab(tabHelp);
-            BuildCompareTab(tabCompare);
-            BuildDonateTab(tabDonate);
-
-            foreach (var tp in new[] { tabHelp, tabNpc, tabTalentDex, tabComp, tabDao, tabAttr, tabLearn, tabBag, tabArt, tabSig, tabPet, tabAlchemy, tabRep, tabCompare, tabDonate })
-            {
-                tp.BackColor = ThemePage;
-                tp.Padding = new Padding(6);
-                tabs.TabPages.Add(tp);
-            }
-
-            // ---------- 左侧导航 ----------
-            var nav = new Panel { Dock = DockStyle.Left, Width = 196, BackColor = ThemeSide, Padding = new Padding(0, 8, 0, 8), AutoScroll = true };
-            var groups = new List<KeyValuePair<string, KeyValuePair<string, TabPage>[]>>
-            {
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("开始", new[] { P("◆  使用教程", tabHelp), P("⇄  存档对比", tabCompare) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("人物", new[] { P("★  NPC 天赋", tabNpc), P("✧  天赋图鉴", tabTalentDex), P("♥  同道 / 道侣 / 洞府", tabComp) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("修炼", new[] { P("☯  道途 / 灵根 / 善恶", tabDao), P("▲  属性 / 精力", tabAttr), P("✎  功法心法", tabLearn) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("物品", new[] { P("▣  背包物品", tabBag), P("⚔  法宝词条", tabArt), P("✦  本命法宝", tabSig), P("❖  灵宠图鉴", tabPet) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("炼丹与经营", new[] { P("⚗  炼丹 / 炼器", tabAlchemy), P("⌂  声望 / 货币 / 难度", tabRep) }),
-                new KeyValuePair<string, KeyValuePair<string, TabPage>[]>("其他", new[] { P("♡  支持作者", tabDonate) }),
-            };
-            int y = 8;
-            var navControls = new List<Control>();
-            foreach (var g in groups)
-            {
-                navControls.Add(new Label { Text = g.Key, Location = new Point(18, y), AutoSize = true, ForeColor = Color.FromArgb(130, 148, 170), Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold) });
-                y += 20;
-                foreach (var item in g.Value)
-                {
-                    var b = new Button
-                    {
-                        Text = item.Key, Location = new Point(8, y), Size = new Size(172, 33), TextAlign = ContentAlignment.MiddleLeft,
-                        FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(214, 221, 230), BackColor = ThemeSide,
-                        Font = new Font("Microsoft YaHei UI", 10f), Padding = new Padding(8, 0, 0, 0), Cursor = Cursors.Hand, Tag = "nav"
-                    };
-                    b.FlatAppearance.BorderSize = 0;
-                    b.FlatAppearance.MouseOverBackColor = ThemeSideHover;
-                    var page = item.Value;
-                    b.Click += (s, e) => tabs.SelectedTab = page;
-                    navItems.Add(new KeyValuePair<Button, TabPage>(b, page));
-                    navControls.Add(b);
-                    y += 35;
-                }
-                y += 6;
-            }
-            nav.Controls.AddRange(navControls.ToArray());
-            tabs.SelectedIndexChanged += (s, e) => UpdateNavHighlight();
-
-            Controls.Add(tabs);
-            Controls.Add(nav);
-            Controls.Add(pnlBottom);
-            Controls.Add(pnlTop);
-            Controls.Add(pnlHeader);
-
-            ApplyTheme(this);
-            UpdateNavHighlight();
-            UpdateGameStateIndicator();
-        }
-
-        private static KeyValuePair<string, TabPage> P(string text, TabPage page) { return new KeyValuePair<string, TabPage>(text, page); }
-
-        private void UpdateNavHighlight()
-        {
-            foreach (var kv in navItems)
-            {
-                bool on = mainTabs.SelectedTab == kv.Value;
-                kv.Key.BackColor = on ? ThemeGold : ThemeSide;
-                kv.Key.ForeColor = on ? ThemeInk : Color.FromArgb(214, 221, 230);
-                kv.Key.Font = new Font("Microsoft YaHei UI", 10f, on ? FontStyle.Bold : FontStyle.Regular);
-                kv.Key.FlatAppearance.MouseOverBackColor = on ? ThemeGold : ThemeSideHover;
-            }
-        }
-
-        private void UpdateGameStateIndicator()
-        {
-            if (lblGameState == null) return;
-            bool running = IsGameRunning();
-            lblGameState.Text = running ? "● 游戏正在运行" : "● 游戏未运行";
-            lblGameState.ForeColor = running ? Color.FromArgb(255, 196, 120) : Color.FromArgb(140, 220, 170);
-            lblGameState.BackColor = running ? Color.FromArgb(70, 48, 30) : Color.FromArgb(28, 64, 50);
-        }
 
         // 只刷新存档下拉框里当前项的文字（不重新读档）
         private bool slotTextRefreshing;
@@ -1796,701 +1612,13 @@ namespace WorldApartSaveEditor
             UpdateHeaderInfo();
         }
 
-        private void UpdateHeaderInfo()
-        {
-            if (lblHeaderSub == null) return;
-            if (currentSlot == null) { lblHeaderSub.Text = "尚未加载存档"; return; }
-            lblHeaderSub.Text = string.Format("{0}　·　{1}　·　{2}　·　存档 {3}",
-                currentSlot.CharacterName, string.IsNullOrEmpty(currentSlot.RealmText) ? "未知境界" : currentSlot.RealmText,
-                currentSlot.GameTimeText, currentSlot.SlotName);
-        }
-
-        // 去掉按钮/复选框里显示成方块的彩色表情（代理对字符和变体选择符）
-        private static string StripColorEmoji(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return s;
-            var sb = new StringBuilder();
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { i++; continue; }
-                if (c == '️' || c == '‍') continue;
-                sb.Append(c);
-            }
-            return sb.ToString().Trim();
-        }
-
-        // 按钮统一样式：都有边框；悬停变色 + 边框变深，按下再深一点；禁用时变灰（不是一块发灰的绿色）
-        private static readonly Color ThemeAccent = Color.FromArgb(52, 110, 180);
-        private static readonly Color BtnHoverBack = Color.FromArgb(230, 239, 250);
-        private static readonly Color BtnDownBack = Color.FromArgb(208, 225, 246);
-        private static readonly Color BtnDisabledBack = Color.FromArgb(234, 236, 240);
-        private static readonly Color BtnDisabledInk = Color.FromArgb(150, 158, 168);
-        private static readonly Color BtnDisabledBorder = Color.FromArgb(206, 211, 218);
-        private readonly Dictionary<Button, Color?> buttonFill = new Dictionary<Button, Color?>();
-
-        private void StyleButton(Button b, Color? fill)
-        {
-            bool first = !buttonFill.ContainsKey(b);
-            buttonFill[b] = fill;
-            b.FlatStyle = FlatStyle.Flat;
-            b.UseVisualStyleBackColor = false;
-            b.Cursor = Cursors.Hand;
-            b.FlatAppearance.BorderSize = 1;
-            if (first)
-            {
-                b.MouseEnter += (s, e) => { if (b.Enabled) b.FlatAppearance.BorderColor = ButtonHoverBorder(b); };
-                b.MouseLeave += (s, e) => PaintButtonState(b);
-                b.EnabledChanged += (s, e) => PaintButtonState(b);
-            }
-            PaintButtonState(b);
-        }
-
-        private Color ButtonHoverBorder(Button b)
-        {
-            Color? fill; buttonFill.TryGetValue(b, out fill);
-            return fill.HasValue ? ControlPaint.Dark(fill.Value, 0.25f) : ThemeAccent;
-        }
-
-        private void PaintButtonState(Button b)
-        {
-            Color? fill; buttonFill.TryGetValue(b, out fill);
-            if (!b.Enabled)
-            {
-                b.BackColor = BtnDisabledBack; b.ForeColor = BtnDisabledInk;
-                b.FlatAppearance.BorderColor = BtnDisabledBorder;
-                b.FlatAppearance.MouseOverBackColor = BtnDisabledBack; b.FlatAppearance.MouseDownBackColor = BtnDisabledBack;
-                b.Cursor = Cursors.Default;
-                return;
-            }
-            b.Cursor = Cursors.Hand;
-            if (fill.HasValue)
-            {
-                Color f = fill.Value;
-                b.BackColor = f; b.ForeColor = Color.White;
-                b.FlatAppearance.BorderColor = ControlPaint.Dark(f, 0.08f);
-                b.FlatAppearance.MouseOverBackColor = ControlPaint.Light(f, 0.25f);
-                b.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(f, 0.05f);
-            }
-            else
-            {
-                b.BackColor = Color.White; b.ForeColor = ThemeInk;
-                b.FlatAppearance.BorderColor = ThemeBorder;
-                b.FlatAppearance.MouseOverBackColor = BtnHoverBack;
-                b.FlatAppearance.MouseDownBackColor = BtnDownBack;
-            }
-        }
-
-        private bool IsInsidePage(Control c)
-        {
-            for (var p = c.Parent; p != null; p = p.Parent) if (p is TabPage) return true;
-            return false;
-        }
-
-        // 自动大小的说明文字：最宽只到父容器右边（留 8px），超出就换行；父容器变宽变窄时跟着调整
-        private void WrapLabelToParent(Label lb)
-        {
-            Control parent = lb.Parent;
-            Action fit = () =>
-            {
-                int w = parent.ClientSize.Width - lb.Left - 8;
-                if (w > 40) lb.MaximumSize = new Size(w, 0);
-            };
-            fit();
-            parent.Resize += (s, e) => fit();
-        }
-
-        private void ApplyTheme(Control root)
-        {
-            foreach (Control c in root.Controls)
-            {
-                var b = c as Button;
-                if (b != null && !"nav".Equals(b.Tag))
-                {
-                    b.Text = StripColorEmoji(b.Text);
-                    // 没单独设颜色的按钮会继承父容器的底色（白 / 浅灰），这种算普通按钮；自己设了颜色的才算彩色按钮
-                    Color parentBack = b.Parent != null ? b.Parent.BackColor : SystemColors.Control;
-                    bool colored = b.BackColor.ToArgb() != parentBack.ToArgb() && b.BackColor.ToArgb() != SystemColors.Control.ToArgb()
-                                   && b.BackColor.ToArgb() != Color.White.ToArgb();
-                    Color? fill = null;
-                    if (colored) fill = (b.BackColor.G > b.BackColor.R && b.BackColor.G > b.BackColor.B) ? ThemeGreen : b.BackColor;
-                    StyleButton(b, fill);
-                }
-                var lb = c as Label;
-                if (lb != null && lb.AutoSize && lb.Parent != null && !(lb.Parent is ScrollableControl && ((ScrollableControl)lb.Parent).AutoScroll) && IsInsidePage(lb))
-                    WrapLabelToParent(lb);
-                var cb = c as CheckBox;
-                if (cb != null) cb.Text = StripColorEmoji(cb.Text);
-                var gb = c as GroupBox;
-                if (gb != null) gb.Text = StripColorEmoji(gb.Text);
-                var tp = c as TabPage;
-                if (tp != null && tp.Parent != mainTabs) tp.BackColor = ThemePage;
-                var lv = c as ListView;
-                if (lv != null) lv.BorderStyle = BorderStyle.FixedSingle;
-                if (c.HasChildren) ApplyTheme(c);
-            }
-        }
-
-        // ---------- 使用教程页 ----------
-        private void BuildHelpTab(TabPage tab)
-        {
-            var rtb = new RichTextBox
-            {
-                Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 10.5f), DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical
-            };
-            var adv = new Panel { Dock = DockStyle.Bottom, Height = 70, BackColor = Color.White, Padding = new Padding(16, 6, 16, 6) };
-            var lblAdv = new Label { Text = "高级设置", Location = new Point(16, 8), AutoSize = true, Font = new Font(Font, FontStyle.Bold), ForeColor = ThemeInk };
-            chkAutoLockEdits.Location = new Point(16, 34);
-            adv.Controls.AddRange(new Control[] { lblAdv, chkAutoLockEdits });
-            adv.Paint += (s, e) => e.Graphics.DrawLine(new Pen(ThemeBorder), 0, 0, adv.Width, 0);
-
-            var wrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 16, 24, 8), BackColor = Color.White };
-            wrap.Controls.Add(rtb);
-            tab.Controls.Add(wrap);
-            tab.Controls.Add(adv);
-
-            Action<string> H1 = t => { rtb.SelectionFont = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold); rtb.SelectionColor = ThemeInk; rtb.AppendText(t + "\n"); };
-            Action<string> H2 = t => { rtb.SelectionFont = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Bold); rtb.SelectionColor = Color.FromArgb(150, 110, 50); rtb.AppendText("\n" + t + "\n"); };
-            Action<string> Pa = t => { rtb.SelectionFont = new Font("Microsoft YaHei UI", 10.5f); rtb.SelectionColor = Color.FromArgb(50, 58, 70); rtb.AppendText(t + "\n"); };
-            Action<string, string> Item = (k, v) =>
-            {
-                rtb.SelectionFont = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold); rtb.SelectionColor = ThemeInk; rtb.AppendText("  " + k + "　");
-                rtb.SelectionFont = new Font("Microsoft YaHei UI", 10.5f); rtb.SelectionColor = Color.FromArgb(50, 58, 70); rtb.AppendText(v + "\n");
-            };
-
-            H1("使用教程");
-            Pa("这个工具直接修改《不问凡尘》的本地存档文件，不会注入游戏。每次写入前都会自动备份，改坏了可以随时还原。");
-
-            H2("适配版本");
-            Item("游戏版本", string.Format("这个修改器按《不问凡尘》Steam Build {0}（{1} 更新）、存档格式 {2} 制作。", TargetSteamBuild, TargetGameDate, TargetSaveVersion));
-            Item("游戏更新后", "右上角标题栏会显示\"游戏已更新\"。新版本里新增的物品、丹方等不会出现在列表里，个别功能也可能不准，改之前记得备份，并留意修改器的更新。");
-
-            H2("一、三步上手");
-            Item("① 关掉游戏", "最稳妥。游戏开着时，它下次自动存档可能会把你的修改覆盖掉。");
-            Item("② 选一个存档", "在上方【当前存档】下拉框里选。推荐选手动存档（manual_xx），自动存档（auto）会被游戏轮流覆盖。");
-            Item("③ 修改并写入", "在左侧选一个功能页修改。绝大多数按钮点一下就会立刻写入存档（并自动备份），不需要再另外点保存。");
-            Item("④ 进游戏读档", "打开游戏，读取你刚才改的那个存档，就能看到效果。");
-
-            H2("二、安全须知");
-            Item("自动备份", "每次写入前，原存档会备份到【文档\\WorldApartSaveEditor_Backups】。第一次修改前的原档永久保留，另外保留最近 20 份。");
-            Item("撤销上一次修改", "上方【撤销上一次修改】按钮会把当前存档退回到最近一次修改之前，可以连续点、一步步往回退（只记这次打开编辑器后的修改）。");
-            Item("还原备份", "点上方【还原备份…】，选一个备份里的 gameworld.msgpack 即可恢复。");
-            Item("只写一个存档", "工具只会写入上方选中的那一个存档，不会动其他存档。");
-            Item("游戏开着时", "右上角会显示\"游戏正在运行\"。这时写入会先弹出提醒；写完要马上在游戏里读取这个存档。");
-
-            H2("三、各功能页说明");
-            Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系（会同步修炼结算进度）。某个 NPC 吃不了丹药、开悟助道 / 传功点不了时，用「修炼结算」里的修复按钮，也可以一次检查修复全部卡住的 NPC。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
-            Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
-            Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对这位角色用【结缘】（在这里直接结缘不会播放动画）。");
-            Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。最下面是灵根通玄：勾选哪些宗门已通玄（不用交道具），加成只在身为该宗门弟子时生效。");
-            Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为、魂幡灵魂数；还能只改主角境界（属性、寿元保持不变，适合高难度突破卡住时用）。");
-            Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）；下方可以学会辅助功法（同道的共鸣技能），并改共鸣境界（筑基 / 结丹共鸣加成）。");
-            Item("背包物品", "添加物品、修改数量、删除物品。功法秘籍、丹药、未炼制法宝、璞石也能添加；任务物品会先确认。");
-            Item("法宝词条", "修改法宝主属性和词条、改品阶、加词条槽、清除洗练待确认的词条。");
-            Item("本命法宝", "查看本命法宝和祭炼进度，直接改四件本命法宝的温养次数（决定加多少生命和攻击）。");
-            Item("灵宠图鉴", "全部灵宠在哪里、结契要什么信物、每阶的材料和可选灵技；一键把结契或培养要用的物品补进背包；已结契的灵宠可以直接改等阶。");
-            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置（按游戏算实际上限：属性丹含道途【药力无穷】+3；并显示丹药累计永久属性）、属性丹当作没吃过（次数清零并扣掉加的属性，方便重新炼高品质的吃）；炼器等级与炼器天赋。");
-            Item("声望 / 货币 / 难度", "灵石、宗门贡献、城镇贡献、15 个城镇和 10 个宗门的声望，地图迷雾全开，修改游戏难度（简单 / 困难 / 极难 / 地狱 / 灭世；灭世死亡会删档，会二次确认）。");
-
-            Item("存档对比", "选两个存档（也可以选备份），列出哪里不一样。想改一个新东西时：在游戏里做这件事前后各存一次档，拿来一比，就知道它改了存档的哪里。");
-            H2("四、常见问题");
-            Item("改了没生效？", "确认改的是你在游戏里读取的那个存档；游戏开着时要重新读档。道途、天赋、装备带来的加成是游戏实时算的，编辑器里看不到。");
-            Item("标着\"未验证\"是什么？", "这类物品/格式在你的存档里没出现过，无法 100% 确认格式，添加前会提醒，出问题可还原备份。");
-            Item("丹方的来源提示准吗？", "丹方图鉴里选【只看炼丹秘境的丹方】，就只显示能在炼丹地图里找到的。来源取自游戏配置里物品的获取途径：标\"炼丹秘境\"的在炼丹地图里找；标\"奇遇获得\"或\"诸天开藏/百机堂\"的不在炼丹地图上。");
-            Item("魔气值为什么不能改？", "要先在道途里学会魔修【吞魄入魔】。魔气达到上限会走火入魔、进入【堕入魔界】结局，所以最多只能设到上限减 1。");
-            Item("存档时间显示 1970 年？", "那是旧版本（Gemini 版）的问题，新版本已修复。在游戏里重新存一次档即可。");
-
-            rtb.SelectionStart = 0;
-            rtb.ScrollToCaret();
-        }
-
-        private void BuildNpcTab(TabPage tab)
-        {
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = Math.Max(400, split.Width - split.SplitterWidth - 735); } catch { } };   // 右侧内容 702 宽 + 竖滚动条
-
-            // 左侧：NPC 搜索与列表
-            var pnlLeft = split.Panel1;
-            pnlLeft.Padding = new Padding(8);
-
-            var lblSearch = new Label { Text = "搜索姓名/称号/ID/天赋：", Location = new Point(10, 14), AutoSize = true };
-            txtSearchNpc = new TextBox { Location = new Point(175, 10), Width = 215 };
-            txtSearchNpc.TextChanged += (s, e) => RefreshNpcListView();
-
-            var btnClearSearch = new Button { Text = "清空", Location = new Point(396, 9), Size = new Size(56, 26) };
-            btnClearSearch.Click += (s, e) => txtSearchNpc.Text = "";
-
-            chkOnlyCompanion = new CheckBox { Text = "仅显示可结缘角色", Location = new Point(12, 42), AutoSize = true };
-            chkOnlyCompanion.CheckedChanged += (s, e) => RefreshNpcListView();
-
-            chkOnlyInSave = new CheckBox { Text = "仅显示当前存档已生成角色", Location = new Point(190, 42), AutoSize = true, Checked = true };
-            chkOnlyInSave.CheckedChanged += (s, e) => RefreshNpcListView();
-
-            chkOnlyDead = new CheckBox { Text = "仅显示已故", Location = new Point(380, 42), AutoSize = true, ForeColor = Color.FromArgb(160, 40, 40) };
-            chkOnlyDead.CheckedChanged += (s, e) => RefreshNpcListView();
-
-            lvNpcs = new ListView
-            {
-                Location = new Point(10, 70),
-                Size = new Size(pnlLeft.Width - 20, pnlLeft.Height - 80),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-                View = View.Details,
-                FullRowSelect = true,
-                GridLines = true,
-                HideSelection = false,
-                MultiSelect = false
-            };
-            lvNpcs.Columns.Add("NPC ID", 68);
-            lvNpcs.Columns.Add("姓名", 112);
-            lvNpcs.Columns.Add("称号", 105);
-            lvNpcs.Columns.Add("可结缘", 52);
-            lvNpcs.Columns.Add("好感", 48);
-            lvNpcs.Columns.Add("当前存档天赋 (✔=已解锁)", 260);
-            lvNpcs.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvNpcs.SelectedItems.Count > 0)
-                {
-                    int nid = (int)lvNpcs.SelectedItems[0].Tag;
-                    SelectNpc(nid);
-                }
-            };
-
-            pnlLeft.Controls.AddRange(new Control[] { lblSearch, txtSearchNpc, btnClearSearch, chkOnlyCompanion, chkOnlyInSave, chkOnlyDead, lvNpcs });
-
-            // 右侧：NPC 天赋详情与天赋槽编辑
-            var pnlRight = split.Panel2;
-            pnlRight.Padding = new Padding(12);
-            pnlRight.AutoScroll = true;
-
-            lblNpcTitle = new Label
-            {
-                Text = "请在左侧列表中选择一个 NPC 角色",
-                Location = new Point(12, 10),
-                AutoSize = true,
-                Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(25, 65, 120)
-            };
-
-            var lblIntimacy = new Label { Text = "当前好感度：", Location = new Point(420, 14), AutoSize = true };
-            numNpcIntimacy = new NumericUpDown { Location = new Point(510, 10), Width = 85, Minimum = -9999, Maximum = MaxIntimacy, Value = 0 };
-            var btnMaxIntimacy = new Button { Text = "满好感(500)", Location = new Point(602, 9), Size = new Size(98, 26) };
-            btnMaxIntimacy.Click += (s, e) => numNpcIntimacy.Value = MaxIntimacy;
-
-            txtNpcSheetRef = new TextBox
-            {
-                Location = new Point(12, 42),
-                Size = new Size(690, 56),
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(250, 250, 242),
-                Text = "参考表信息将显示在这里..."
-            };
-
-            // 词条筛选工具条
-            var grpFilter = new GroupBox
-            {
-                Text = "🔎 天赋下拉框快速筛选（筛选后在下方各槽位下拉框中选择）",
-                Location = new Point(12, 104),
-                Size = new Size(690, 56)
-            };
-            var lblFQ = new Label { Text = "品质筛选：", Location = new Point(12, 24), AutoSize = true };
-            cmbFilterQuality = new ComboBox { Location = new Point(86, 20), Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbFilterQuality.Items.AddRange(new object[] {
-                "全部品质 (" + GameDatabase.TalentList.Count + ")",
-                "5 - 仙品·红",
-                "4 - 极品·金",
-                "3 - 上品·紫",
-                "2 - 良品·蓝",
-                "1 - 凡品·绿"
-            });
-            cmbFilterQuality.SelectedIndex = 0;
-            cmbFilterQuality.SelectedIndexChanged += (s, e) => RebuildTalentDropdowns();
-
-            var lblFK = new Label { Text = "关键字过滤(搜名称/效果)：", Location = new Point(242, 24), AutoSize = true };
-            txtFilterTalent = new TextBox { Location = new Point(416, 20), Width = 190 };
-            txtFilterTalent.TextChanged += (s, e) => RebuildTalentDropdowns();
-
-            var btnResetFilter = new Button { Text = "重置", Location = new Point(614, 19), Size = new Size(62, 26) };
-            btnResetFilter.Click += (s, e) => { cmbFilterQuality.SelectedIndex = 0; txtFilterTalent.Text = ""; };
-            grpFilter.Controls.AddRange(new Control[] { lblFQ, cmbFilterQuality, lblFK, txtFilterTalent, btnResetFilter });
-
-            // 天赋槽编辑区
-            int startY = 166;
-            for (int i = 0; i < MaxTalentSlots; i++)
-            {
-                int slotIdx = i;
-                var grpSlot = new GroupBox
-                {
-                    Text = string.Format("天赋槽 {0}", i + 1),
-                    Location = new Point(12, startY + i * 102),
-                    Size = new Size(690, 94)
-                };
-
-                chkSlotEnabled[i] = new CheckBox
-                {
-                    Text = "启用此槽位",
-                    Location = new Point(14, 24),
-                    AutoSize = true,
-                    Checked = true
-                };
-                chkSlotEnabled[i].CheckedChanged += (s, e) =>
-                {
-                    bool en = chkSlotEnabled[slotIdx].Checked;
-                    cmbSlotTalent[slotIdx].Enabled = en && !slotFixed[slotIdx];
-                    chkSlotUnlocked[slotIdx].Enabled = en;
-                };
-
-                cmbSlotTalent[i] = new ComboBox
-                {
-                    Location = new Point(115, 20),
-                    Width = 455,
-                    DropDownStyle = ComboBoxStyle.DropDownList,
-                    DropDownWidth = 650
-                };
-                cmbSlotTalent[i].SelectedIndexChanged += (s, e) => UpdateSlotDescLabel(slotIdx);
-
-                chkSlotUnlocked[i] = new CheckBox
-                {
-                    Text = "已解锁生效",
-                    Location = new Point(580, 23),
-                    AutoSize = true,
-                    Checked = true,
-                    Font = new Font(Font, FontStyle.Bold),
-                    ForeColor = Color.FromArgb(20, 110, 50)
-                };
-
-                lblSlotDesc[i] = new Label
-                {
-                    Text = "当前未选择天赋",
-                    Location = new Point(14, 52),
-                    Size = new Size(660, 36),
-                    ForeColor = Color.FromArgb(70, 70, 70)
-                };
-
-                grpSlot.Controls.AddRange(new Control[] { chkSlotEnabled[i], cmbSlotTalent[i], chkSlotUnlocked[i], lblSlotDesc[i] });
-                pnlRight.Controls.Add(grpSlot);
-            }
-
-            // 底部操作按钮：点击后写入选中的存档
-            int btnY = startY + MaxTalentSlots * 102 + 6;
-            btnUnlockAllSlots = new Button
-            {
-                Text = "🔓 一键全解锁并直接写入存档",
-                Location = new Point(12, btnY),
-                Size = new Size(210, 38)
-            };
-            btnUnlockAllSlots.Click += (s, e) =>
-            {
-                for (int i = 0; i < MaxTalentSlots; i++)
-                    if (chkSlotEnabled[i].Checked) chkSlotUnlocked[i].Checked = true;
-                ApplyCurrentNpcEditsAndWriteDisk(true);
-            };
-
-            btnRestoreDefaultSlots = new Button
-            {
-                Text = "🔄 恢复参考表默认配置",
-                Location = new Point(230, btnY),
-                Size = new Size(165, 38)
-            };
-            btnRestoreDefaultSlots.Click += (s, e) => RestoreSelectedNpcDefaultSlots();
-
-            btnApplyNpc = new Button
-            {
-                Text = "应用此角色修改并写入存档",
-                Location = new Point(403, btnY),
-                Size = new Size(299, 38),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font, FontStyle.Bold)
-            };
-            btnApplyNpc.Click += (s, e) => ApplyCurrentNpcEditsAndWriteDisk(true);
-
-            // NPC 境界 / 寿元
-            var grpRealm = new GroupBox { Text = "NPC 境界 / 寿元（单独写入）", Location = new Point(12, btnY + 46), Size = new Size(690, 64) };
-            var lblLayer = new Label { Text = "境界：", Location = new Point(14, 28), AutoSize = true };
-            cmbNpcLayer = new ComboBox { Location = new Point(60, 24), Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 20 };
-            foreach (var li in MiscDatabase.Layers) cmbNpcLayer.Items.Add(li);
-            var lblLife = new Label { Text = "寿元加成：", Location = new Point(244, 28), AutoSize = true };
-            numNpcLifespan = new NumericUpDown { Location = new Point(316, 24), Width = 90, Minimum = -9999, Maximum = 99999 };
-            var btnRealm = new Button { Text = "写入境界和寿元", Location = new Point(420, 21), Size = new Size(160, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnRealm.Click += (s, e) => SetNpcRealmAndWrite();
-            grpRealm.Controls.AddRange(new Control[] { lblLayer, cmbNpcLayer, lblLife, numNpcLifespan, btnRealm });
-
-            // NPC 生死状态 / 复活
-            var grpAlive = new GroupBox { Text = "NPC 生死状态", Location = new Point(12, btnY + 118), Size = new Size(690, 64) };
-            lblNpcAlive = new Label { Text = "—", Location = new Point(14, 28), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
-            chkReviveLifespan = new CheckBox { Text = "同时寿元加成 +100", Location = new Point(250, 26), AutoSize = true, Checked = true };
-            btnReviveNpc = new Button { Text = "复活此 NPC 并写入存档", Location = new Point(420, 21), Size = new Size(200, 30), BackColor = Color.FromArgb(150, 50, 40), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnReviveNpc.Click += (s, e) => ReviveSelectedNpcAndWrite();
-            grpAlive.Controls.AddRange(new Control[] { lblNpcAlive, chkReviveLifespan, btnReviveNpc });
-
-            // NPC 修炼结算卡住（吃不了丹药 / 开悟助道点不了）
-            var grpGrowth = new GroupBox { Text = "修炼结算（吃不了丹药、开悟助道 / 传功点不了时用）", Location = new Point(12, btnY + 190), Size = new Size(690, 100) };
-            lblNpcGrowth = new Label { Text = "—", Location = new Point(14, 24), Size = new Size(660, 34) };
-            btnFixNpcGrowth = new Button { Text = "修复此 NPC", Location = new Point(14, 60), Size = new Size(160, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnFixNpcGrowth.Click += (s, e) => FixNpcGrowthAndWrite(false);
-            var btnFixAllGrowth = new Button { Text = "检查并修复全部卡住的 NPC", Location = new Point(186, 60), Size = new Size(230, 30) };
-            btnFixAllGrowth.Click += (s, e) => FixNpcGrowthAndWrite(true);
-            grpGrowth.Controls.AddRange(new Control[] { lblNpcGrowth, btnFixNpcGrowth, btnFixAllGrowth });
-
-            pnlRight.Controls.AddRange(new Control[] {
-                lblNpcTitle, lblIntimacy, numNpcIntimacy, btnMaxIntimacy,
-                txtNpcSheetRef, grpFilter,
-                btnUnlockAllSlots, btnRestoreDefaultSlots, btnApplyNpc, grpRealm, grpAlive, grpGrowth
-            });
-
-            // 三个写入按钮固定在右下角，不用往下滚才找得到；其余内容在上面滚动
-            var pnlNpcScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = pnlRight.Padding };
-            var pnlNpcActions = new Panel { Dock = DockStyle.Bottom, Height = 56 };
-            pnlNpcActions.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = ThemeBorder });
-            var npcKids = pnlRight.Controls.Cast<Control>().ToList();
-            pnlRight.Controls.Clear();
-            pnlRight.AutoScroll = false;
-            pnlRight.Padding = new Padding(0);
-            foreach (var k in npcKids)
-            {
-                if (k == btnUnlockAllSlots || k == btnRestoreDefaultSlots || k == btnApplyNpc) { k.Top = 10; pnlNpcActions.Controls.Add(k); }
-                else { if (k.Top > btnY) k.Top -= 46; pnlNpcScroll.Controls.Add(k); }
-            }
-            pnlRight.Controls.Add(pnlNpcScroll);
-            pnlRight.Controls.Add(pnlNpcActions);
-
-            RebuildTalentDropdowns();
-            tab.Controls.Add(split);
-        }
-
-        private void BuildDaoTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20) };
-
-            var grpDao = new GroupBox
-            {
-                Text = "🧘 玩家道途点重置与修改（点按钮即写入选中存档）",
-                Location = new Point(20, 16),
-                Size = new Size(640, 440)
-            };
-
-            lblPlayerSummary = new Label
-            {
-                Text = "请先在顶部加载一个存档槽位。",
-                Location = new Point(20, 30),
-                Size = new Size(600, 48),
-                Font = new Font(Font.FontFamily, 10.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 65, 115)
-            };
-
-            var lblPts = new Label { Text = "当前可用道途点数 (talent_path_points)：", Location = new Point(20, 90), AutoSize = true };
-            numPathPoints = new NumericUpDown { Location = new Point(305, 86), Width = 120, Minimum = 0, Maximum = 99999, Value = 0 };
-
-            var btnApplyPts = new Button
-            {
-                Text = "修改道途点",
-                Location = new Point(435, 84),
-                Size = new Size(180, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnApplyPts.Click += (s, e) => UpdatePlayerPathPointsOnly();
-
-            var lblNodes = new Label { Text = "当前存档已点亮的道途节点列表 (tbtalentpathnode)：", Location = new Point(20, 128), AutoSize = true };
-            lstLearnedNodes = new ListBox { Location = new Point(20, 152), Size = new Size(595, 215) };
-
-            btnResetDaoPath = new Button
-            {
-                Text = "⚡ 一键重置道途（清空全部节点 + 全额返还道途点）",
-                Location = new Point(20, 380),
-                Size = new Size(595, 44),
-                BackColor = Color.FromArgb(195, 85, 25),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font.FontFamily, 10.5f, FontStyle.Bold)
-            };
-            btnResetDaoPath.Click += (s, e) => ResetPlayerDaoPath();
-
-            grpDao.Controls.AddRange(new Control[] { lblPlayerSummary, lblPts, numPathPoints, btnApplyPts, lblNodes, lstLearnedNodes, btnResetDaoPath });
-
-            var grpSpirit = new GroupBox
-            {
-                Text = "✨ 玩家灵根点重置与修改（点按钮即写入选中存档）",
-                Location = new Point(680, 16),
-                Size = new Size(500, 260)
-            };
-
-            lblSpiritSummary = new Label
-            {
-                Text = "当前各系灵根分配情况：未加载存档",
-                Location = new Point(20, 32),
-                Size = new Size(460, 75)
-            };
-
-            var lblSpRemain = new Label { Text = "当前剩余可用灵根点：", Location = new Point(20, 120), AutoSize = true };
-            numSpiritPoints = new NumericUpDown { Location = new Point(185, 116), Width = 105, Minimum = 0, Maximum = 99999, Value = 0 };
-
-            var btnUpdateSp = new Button
-            {
-                Text = "修改灵根点",
-                Location = new Point(300, 114),
-                Size = new Size(180, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnUpdateSp.Click += (s, e) => UpdatePlayerSpiritPointsOnly();
-
-            btnResetSpiritRoots = new Button
-            {
-                Text = "🔄 一键重置五系灵根（清空已加点数 + 全额返还）",
-                Location = new Point(20, 175),
-                Size = new Size(460, 44)
-            };
-            btnResetSpiritRoots.Click += (s, e) => ResetPlayerSpiritRoots();
-
-            grpSpirit.Controls.AddRange(new Control[] { lblSpiritSummary, lblSpRemain, numSpiritPoints, btnUpdateSp, btnResetSpiritRoots });
-
-            // ---- 善恶值 & 魅力值 ----
-            var grpMisc = new GroupBox
-            {
-                Text = "⚖ 善恶值 && 魅力值 && 魔气值",
-                Location = new Point(680, 290),
-                Size = new Size(500, 318)
-            };
-
-            var lblAl = new Label { Text = "善恶值（正=善，负=恶）：", Location = new Point(20, 32), AutoSize = true };
-            numAlignment = new NumericUpDown { Location = new Point(200, 28), Width = 110, Minimum = -999999, Maximum = 999999, Value = 0 };
-            var btnAl = new Button
-            {
-                Text = "修改善恶值",
-                Location = new Point(320, 26),
-                Size = new Size(160, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnAl.Click += (s, e) => SetAlignmentAndWrite();
-            numAlignment.ValueChanged += (s, e) =>
-            {
-                long g, ev;
-                GetAlignmentParts(out g, out ev);
-                long cur = g + ev;
-                if ((long)numAlignment.Value == cur) return;
-                lblAlignmentInfo.Text = string.Format("当前 {0}（善值 {1} + 恶值 {2}）→ 改为 {3}，对应称号：{4}\r\n（≤-2000 万夫所指 / ≤-1000 臭名昭著 / ±999 无名之辈 / ≥1000 乐善好施 / ≥2000 德高望重）",
-                    cur, g, ev, (long)numAlignment.Value, AlignmentTitle((long)numAlignment.Value));
-            };
-            lblAlignmentInfo = new Label { Location = new Point(20, 60), Size = new Size(465, 36), ForeColor = Color.FromArgb(45, 75, 110) };
-
-            var lblCh = new Label { Text = "魅力值（存档内合计）：", Location = new Point(20, 112), AutoSize = true };
-            numCharm = new NumericUpDown { Location = new Point(200, 108), Width = 110, Minimum = -99999, Maximum = 99999, Value = 0 };
-            var btnCh = new Button
-            {
-                Text = "修改魅力值",
-                Location = new Point(320, 106),
-                Size = new Size(160, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnCh.Click += (s, e) => SetCharmAndWrite();
-            lblCharmInfo = new Label { Location = new Point(20, 140), Size = new Size(465, 58), ForeColor = Color.FromArgb(45, 75, 110) };
-
-            var lblDq = new Label { Text = "魔气值（层）：", Location = new Point(20, 210), AutoSize = true };
-            numDemonQi = new NumericUpDown { Location = new Point(200, 206), Width = 110, Minimum = 0, Maximum = 0, Value = 0 };
-            var btnDq = new Button
-            {
-                Text = "修改魔气值",
-                Location = new Point(320, 204),
-                Size = new Size(160, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnDq.Click += (s, e) => SetDemonQiAndWrite();
-            chkDemonQiForce = new CheckBox { Text = "我知道风险：没学【吞魄入魔】也强行修改（最多 249）", Location = new Point(20, 238), AutoSize = true, ForeColor = Color.FromArgb(170, 70, 20), Visible = false };
-            chkDemonQiForce.CheckedChanged += (s, e) => RefreshAlignmentCharmUI();
-            lblDemonQiInfo = new Label { Location = new Point(20, 262), Size = new Size(465, 50), ForeColor = Color.FromArgb(45, 75, 110) };
-
-            grpMisc.Controls.AddRange(new Control[] { lblAl, numAlignment, btnAl, lblAlignmentInfo, lblCh, numCharm, btnCh, lblCharmInfo,
-                lblDq, numDemonQi, btnDq, chkDemonQiForce, lblDemonQiInfo });
-            lblAlignmentInfo.Height = 54;
-            foreach (Control c in grpMisc.Controls) if (c.Top >= 100) c.Top += 18;
-            grpMisc.Height += 18;
-
-            // ---- 五项探索属性 ----
-            var grpExplore = new GroupBox
-            {
-                Text = "🧭 五项探索属性（填的是累计经验值）",
-                Location = new Point(20, 464),
-                Size = new Size(640, 136)
-            };
-            for (int i = 0; i < 5; i++)
-            {
-                var lbl = new Label { Text = ExploreNames[i], Location = new Point(14 + i * 124, 28), AutoSize = true };
-                numExplore[i] = new NumericUpDown { Location = new Point(50 + i * 124, 24), Width = 72, Minimum = 0, Maximum = 99999 };
-                numExplore[i].ValueChanged += (s, e) => UpdateExploreInfo();
-                lblExploreLv[i] = new Label { Location = new Point(50 + i * 124, 52), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
-                grpExplore.Controls.Add(lblExploreLv[i]);
-                grpExplore.Controls.Add(lbl);
-                grpExplore.Controls.Add(numExplore[i]);
-            }
-            var btnExplore = new Button
-            {
-                Text = "修改五项属性",
-                Location = new Point(14, 82),
-                Size = new Size(140, 30),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnExplore.Click += (s, e) => SetExploreAndWrite();
-            var btnExploreMax = new Button { Text = "全部填 5700(满级)", Location = new Point(160, 82), Size = new Size(130, 30) };
-            btnExploreMax.Click += (s, e) => { for (int i = 0; i < 5; i++) numExplore[i].Value = ExploreLevelExp[ExploreLevelExp.Length - 1]; };
-            lblExploreInfo = new Label { Location = new Point(300, 80), Size = new Size(334, 40), ForeColor = Color.FromArgb(45, 75, 110) };
-            grpExplore.Controls.AddRange(new Control[] { btnExplore, btnExploreMax, lblExploreInfo });
-
-            // ---- 灵根通玄 ----
-            var grpAwaken = new GroupBox
-            {
-                Text = "🌀 灵根通玄（勾选 = 已通玄；加成只在身为该宗门弟子时生效）",
-                Location = new Point(20, 640),
-                Size = new Size(1160, 300)
-            };
-            clbAwaken = new CheckedListBox { Location = new Point(14, 26), Size = new Size(700, 200), CheckOnClick = true, HorizontalScrollbar = true };
-            lblAwakenInfo = new Label { Location = new Point(730, 26), Size = new Size(415, 200), ForeColor = Color.FromArgb(45, 75, 110) };
-            var btnAwaken = new Button
-            {
-                Text = "写入灵根通玄",
-                Location = new Point(14, 238),
-                Size = new Size(160, 32),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnAwaken.Click += (s, e) => SetSpiritRootAwakeningAndWrite();
-            var btnAwakenAll = new Button { Text = "全部勾选", Location = new Point(184, 238), Size = new Size(100, 32) };
-            btnAwakenAll.Click += (s, e) => { for (int i = 0; i < clbAwaken.Items.Count; i++) clbAwaken.SetItemChecked(i, true); };
-            var btnAwakenNone = new Button { Text = "全部取消", Location = new Point(294, 238), Size = new Size(100, 32) };
-            btnAwakenNone.Click += (s, e) => { for (int i = 0; i < clbAwaken.Items.Count; i++) clbAwaken.SetItemChecked(i, false); };
-            var lblAwakenTip = new Label
-            {
-                Text = "游戏里需要在对应宗门找 NPC、交 1 件宗门道具才能通玄；这里勾上就等于已经办过，不扣道具。",
-                Location = new Point(404, 246), AutoSize = true, ForeColor = Color.Gray
-            };
-            grpAwaken.Controls.AddRange(new Control[] { clbAwaken, lblAwakenInfo, btnAwaken, btnAwakenAll, btnAwakenNone, lblAwakenTip });
-
-            pnl.AutoScroll = true;
-            pnl.Controls.AddRange(new Control[] { grpDao, grpSpirit, grpMisc, grpExplore, grpAwaken });
-            tab.Controls.Add(pnl);
-        }
 
         // =========================================================================
         // 灵根通玄（tbsectspiritrootawakening：id = 宗门 id）
         // playerModel.awakened_spirit_root_sects 是已通玄的宗门 id 集合；
         // 战斗时游戏看「当前宗门」是否在集合里来决定给不给 buff，所以只改这个集合即可。
         // =========================================================================
-        private CheckedListBox clbAwaken;
+        private SmartList lvAwaken;
         private Label lblAwakenInfo;
         private const int SpiritRootSelfRefineNode = 1027; // 道途【灵根自炼】（散修用，结丹后生效）
 
@@ -2533,13 +1661,20 @@ namespace WorldApartSaveEditor
 
         private void RefreshAwakeningUI()
         {
-            if (clbAwaken == null) return;
-            clbAwaken.Items.Clear();
+            if (lvAwaken == null) return;
+            lvAwaken.BeginUpdate();
+            lvAwaken.Items.Clear();
             var pm = GetPlayerModelNode();
-            if (pm == null || pm.Kind != MsgPackKind.Map) { lblAwakenInfo.Text = "未加载存档。"; return; }
+            if (pm == null || pm.Kind != MsgPackKind.Map) { lvAwaken.EndUpdate(); lblAwakenInfo.Text = "未加载存档。"; return; }
             bool supported = pm.GetMapValue("awakened_spirit_root_sects") != null;
             var awakened = ReadIntSet(pm.GetMapValue("awakened_spirit_root_sects"));
-            foreach (var a in AwakenItems) clbAwaken.Items.Add(a, awakened.Contains(a.SectId));
+            foreach (var a in AwakenItems)
+            {
+                var it = new ListViewItem(SectNameOf(a.SectId)) { Tag = a, Checked = awakened.Contains(a.SectId) };
+                it.SubItems.AddRange(new[] { a.Root, a.Effect, a.Npc, a.ItemName, awakened.Contains(a.SectId) ? "已通玄" : "" });
+                lvAwaken.Items.Add(it);
+            }
+            lvAwaken.EndUpdate();
 
             var cs = pm.GetMapValue("current_sect_id");
             int curSect = cs != null ? cs.AsInt32(0) : 0;
@@ -2574,7 +1709,7 @@ namespace WorldApartSaveEditor
         {
             if (currentSlot == null || GetPlayerModelNode() == null) { MessageBox.Show(this, "请先加载存档。", "提示"); return; }
             var want = new HashSet<int>();
-            foreach (var o in clbAwaken.CheckedItems) want.Add(((AwakenItem)o).SectId);
+            foreach (ListViewItem o in lvAwaken.CheckedItems) want.Add(((AwakenItem)o.Tag).SectId);
 
             ReloadIfDiskChanged();
             var pm = GetPlayerModelNode();
@@ -2883,12 +2018,13 @@ namespace WorldApartSaveEditor
             RefreshAlchemyTab();
             RefreshDifficultyUI();
             RefreshAwakeningUI();
+            RefreshOverview();
             var pm = GetPlayerModelNode();
             var tp = GetTalentPathNode();
             if (pm == null || tp == null || tp.Kind != MsgPackKind.Map)
             {
                 lblPlayerSummary.Text = "未在当前存档中找到玩家道途数据 (talent_path)。";
-                lstLearnedNodes.Items.Clear();
+                lvDaoNodes.BeginUpdate(); lvDaoNodes.Items.Clear(); lvDaoNodes.EndUpdate();
                 return;
             }
 
@@ -2905,25 +2041,30 @@ namespace WorldApartSaveEditor
             }
 
             int totalSpent = 0;
-            lstLearnedNodes.Items.Clear();
+            lvDaoNodes.BeginUpdate();
+            lvDaoNodes.Items.Clear();
             foreach (int nid in learnedIds)
             {
                 DaoPathNodeInfo info;
                 if (GameDatabase.DaoNodes.TryGetValue(nid, out info))
                 {
                     totalSpent += info.Cost;
-                    lstLearnedNodes.Items.Add(string.Format("[{0}] {1} (ID:{2}, 消耗:{3}点) — {4}",
-                        info.PathName, info.Name, info.Id, info.Cost, info.Desc));
+                    var it = new ListViewItem(info.PathName) { Tag = info.Id };
+                    it.SubItems.AddRange(new[] { info.Name, info.Cost.ToString(), info.Desc, info.Id.ToString() });
+                    lvDaoNodes.Items.Add(it);
                 }
                 else
                 {
-                    lstLearnedNodes.Items.Add(string.Format("道途节点 ID:{0} (未知配置消耗)", nid));
+                    var it = new ListViewItem("—") { Tag = nid };
+                    it.SubItems.AddRange(new[] { "未知节点", "—", "", nid.ToString() });
+                    lvDaoNodes.Items.Add(it);
                 }
             }
+            lvDaoNodes.EndUpdate();
 
             numPathPoints.Value = Math.Max(0, Math.Min(99999, currentPts));
             lblPlayerSummary.Text = string.Format(
-                "角色名：{0}   |   当前剩余道途点：{1} 点\r\n已点亮道途节点：{2} 个（累计已消耗：{3} 点，重置后总可用：{4} 点）",
+                "{0}：剩余 {1} 点\r\n已点亮 {2} 个节点，花了 {3} 点；重置后一共可用 {4} 点",
                 pName, currentPts, learnedIds.Count, totalSpent, currentPts + totalSpent);
 
             var spRemainNode = tp.GetMapValue("spirit_point_remain") ?? tp.GetMapValue("SpiritPointRemain");
@@ -2946,7 +2087,7 @@ namespace WorldApartSaveEditor
                 }
             }
             lblSpiritSummary.Text = string.Format(
-                "当前已分配灵根点：{0} （合计已投：{1} 点）\r\n当前剩余可用灵根点：{2} 点（重置后总可用：{3} 点）",
+                "已分配：{0}（合计 {1} 点）\r\n剩余 {2} 点，重置后一共可用 {3} 点",
                 spParts.Count > 0 ? string.Join("  ", spParts) : "无",
                 spSpent, spRemain, spRemain + spSpent);
         }
@@ -3142,56 +2283,16 @@ namespace WorldApartSaveEditor
         // =========================================================================
         // 8. NPC 列表与天赋槽位可视化编辑逻辑
         // =========================================================================
+        // 每个槽的候选天赋（界面上用带搜索的窗口选，这里只放数据）
         private void RebuildTalentDropdowns()
         {
-            int qFilter = cmbFilterQuality.SelectedIndex > 0 ? (6 - cmbFilterQuality.SelectedIndex) : 0;
-            string kw = (txtFilterTalent.Text ?? "").Trim();
-
-            filteredTalents = GameDatabase.TalentList.Where(t =>
-            {
-                if (qFilter > 0 && t.Quality != qFilter) return false;
-                if (!string.IsNullOrEmpty(kw))
-                {
-                    if (t.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 &&
-                        t.Desc.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 &&
-                        t.Id.ToString().IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0)
-                        return false;
-                }
-                return true;
-            }).ToList();
-
+            filteredTalents = GameDatabase.TalentList.ToList();
             for (int i = 0; i < MaxTalentSlots; i++)
             {
-                var prev = cmbSlotTalent[i].SelectedItem as TalentInfo;
-                int prevId = prev != null ? prev.Id : -1;
-
                 cmbSlotTalent[i].BeginUpdate();
                 cmbSlotTalent[i].Items.Clear();
-
-                var listForSlot = new List<TalentInfo>(filteredTalents);
-                if (prevId > 0 && !listForSlot.Any(x => x.Id == prevId) && GameDatabase.Talents.ContainsKey(prevId))
-                {
-                    listForSlot.Insert(0, GameDatabase.Talents[prevId]);
-                }
-
-                foreach (var t in listForSlot)
-                    cmbSlotTalent[i].Items.Add(t);
-
-                if (prevId > 0)
-                {
-                    for (int k = 0; k < cmbSlotTalent[i].Items.Count; k++)
-                    {
-                        if (((TalentInfo)cmbSlotTalent[i].Items[k]).Id == prevId)
-                        {
-                            cmbSlotTalent[i].SelectedIndex = k;
-                            break;
-                        }
-                    }
-                }
-                else if (cmbSlotTalent[i].Items.Count > 0)
-                {
-                    cmbSlotTalent[i].SelectedIndex = 0;
-                }
+                foreach (var t in filteredTalents) cmbSlotTalent[i].Items.Add(t);
+                if (cmbSlotTalent[i].Items.Count > 0) cmbSlotTalent[i].SelectedIndex = 0;
                 cmbSlotTalent[i].EndUpdate();
                 UpdateSlotDescLabel(i);
             }
@@ -3199,6 +2300,7 @@ namespace WorldApartSaveEditor
 
         private void UpdateSlotDescLabel(int slotIdx)
         {
+            if (!chkSlotEnabled[slotIdx].Checked && !slotFixed[slotIdx]) { lblSlotDesc[slotIdx].Text = ""; return; }
             var t = cmbSlotTalent[slotIdx].SelectedItem as TalentInfo;
             if (t == null)
             {
@@ -3206,46 +2308,35 @@ namespace WorldApartSaveEditor
                 return;
             }
             string warn = t.PreviewOnly ? "⚠️ 注意：这是官方未实装的占位天赋（敬请期待 / ？？？），没有效果，建议换成正式天赋！" : "";
-            lblSlotDesc[slotIdx].Text = string.Format("效果：{0} {1}", t.Desc, warn);
-            lblSlotDesc[slotIdx].ForeColor = t.PreviewOnly ? Color.FromArgb(180, 60, 20) : Color.FromArgb(45, 75, 110);
+            lblSlotDesc[slotIdx].Text = (t.Desc + " " + warn).Trim();
+            lblSlotDesc[slotIdx].ForeColor = t.PreviewOnly ? Ui.Danger : Ui.Sub;
         }
 
         private void RefreshNpcListView()
         {
-            string kw = (txtSearchNpc.Text ?? "").Trim();
-            bool onlyComp = chkOnlyCompanion.Checked;
-            bool onlyInSave = chkOnlyInSave.Checked;
-
+            relationCache = null;
+            stuckNpcs = StuckNpcIds();
             lvNpcs.BeginUpdate();
             lvNpcs.Items.Clear();
 
             foreach (var npc in GameDatabase.NpcList)
             {
                 bool inSave = saveNpcMap.ContainsKey(npc.Id);
-                if (onlyInSave && !inSave) continue;
-                if (onlyComp && !npc.CanBeDaoCompanion) continue;
                 int ws = GetNpcWorldStatus(npc.Id);
-                if (chkOnlyDead != null && chkOnlyDead.Checked && ws != NpcWorldStatusDead) continue;
-
-                string saveTalentsSummary = GetNpcSaveTalentsSummary(npc.Id);
-                if (!string.IsNullOrEmpty(kw))
+                string layer = "—";
+                if (inSave)
                 {
-                    bool match = npc.Id.ToString().Contains(kw) ||
-                                 npc.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                 npc.Title.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                 saveTalentsSummary.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                 npc.SheetSlotsSummary.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (!match) continue;
+                    var cs = saveNpcMap[npc.Id].GetMapValue("cultivation_state");
+                    var ln = cs != null ? cs.GetMapValue("cultivate_layer_id") : null;
+                    if (ln != null && ln.AsInt64(0) > 0) layer = MiscDatabase.LayerName(ln.AsInt64(0));
                 }
-
-                int intimacy = GetNpcSaveIntimacy(npc.Id);
-                var item = new ListViewItem(npc.Id.ToString());
-                item.Tag = npc.Id;
-                item.SubItems.Add(ws == NpcWorldStatusDead ? npc.Name + "（已故）" : npc.Name);
+                var item = new ListViewItem(ws == NpcWorldStatusDead ? npc.Name + "（已故）" : npc.Name) { Tag = npc.Id };
                 item.SubItems.Add(string.IsNullOrEmpty(npc.Title) ? "—" : npc.Title);
+                item.SubItems.Add(layer);
+                item.SubItems.Add(inSave ? GetNpcSaveIntimacy(npc.Id).ToString() : "—");
+                item.SubItems.Add(GetNpcSaveTalentsSummary(npc.Id));
                 item.SubItems.Add(npc.CanBeDaoCompanion ? "是" : "否");
-                item.SubItems.Add(inSave ? intimacy.ToString() : "—");
-                item.SubItems.Add(saveTalentsSummary);
+                item.SubItems.Add(npc.Id.ToString());
 
                 if (lockedNpcEdits.ContainsKey(npc.Id))
                     item.BackColor = Color.FromArgb(215, 245, 222);
@@ -3305,7 +2396,7 @@ namespace WorldApartSaveEditor
             if (!GameDatabase.Npcs.TryGetValue(npcId, out cfg)) return;
 
             bool inSave = saveNpcMap.ContainsKey(npcId);
-            lblNpcTitle.Text = string.Format("{0} ({1}) — ID: {2}  [{3}]",
+            lblNpcTitle.Text = string.Format("{0}　{1}　ID {2}　{3}",
                 cfg.Name,
                 string.IsNullOrEmpty(cfg.Title) ? "无称号" : cfg.Title,
                 cfg.Id,
@@ -3315,7 +2406,7 @@ namespace WorldApartSaveEditor
             lblNpcTitle.ForeColor = isDead ? Color.FromArgb(160, 40, 40) : Color.FromArgb(25, 65, 120);
 
             txtNpcSheetRef.Text = string.Format(
-                "【参考表原始天赋槽】：{0}\r\n【参考表解锁条件】：{1}",
+                "原本的天赋：{0}\r\n解锁条件：{1}",
                 string.IsNullOrEmpty(cfg.SheetSlotsSummary) ? "见游戏内置配置" : cfg.SheetSlotsSummary,
                 string.IsNullOrEmpty(cfg.SheetUnlockCond) ? "无特殊条件" : cfg.SheetUnlockCond);
 
@@ -3400,15 +2491,10 @@ namespace WorldApartSaveEditor
                 cmbSlotTalent[i].Enabled = chkSlotEnabled[i].Checked && !slotFixed[i];
                 chkSlotEnabled[i].Enabled = !slotFixed[i];
                 chkSlotUnlocked[i].Enabled = chkSlotEnabled[i].Checked;
-                var grp = cmbSlotTalent[i].Parent as GroupBox;
-                if (grp != null)
-                {
-                    grp.Text = slotFixed[i] ? string.Format(slotFixedInSave[i] ? "天赋槽 {0}  ■ 固定天赋（游戏设定，不能更换）" : "天赋槽 {0}  ■ 固定天赋（游戏还没生成这个槽，保持不动）", slotId)
-                             : (cfgSlot != null && cfgSlot.InitType == 1
-                                 ? string.Format(hasSaved ? "天赋槽 {0}  ◇ 随机天赋（可自由修改）" : "天赋槽 {0}  ◇ 随机天赋（游戏还没生成这个槽；要提前加上请勾“启用此槽位”）", slotId)
-                                 : "天赋槽 " + slotId);
-                    grp.ForeColor = slotFixed[i] ? Color.FromArgb(150, 90, 20) : SystemColors.ControlText;
-                }
+                lblSlotHead[i].Text = slotFixed[i] ? string.Format(slotFixedInSave[i] ? "天赋槽 {0}　固定天赋（不能更换）" : "天赋槽 {0}　固定天赋（还没生成，保持不动）", slotId)
+                    : cfgSlot != null && cfgSlot.InitType == 1 ? string.Format(hasSaved ? "天赋槽 {0}　随机天赋" : "天赋槽 {0}　随机天赋（还没生成，勾「启用」可提前加）", slotId)
+                    : "天赋槽 " + slotId;
+                lblSlotHead[i].ForeColor = slotFixed[i] ? Ui.Warn : Ui.Ink;
                 UpdateSlotDescLabel(i);
             }
         }
@@ -3598,12 +2684,12 @@ namespace WorldApartSaveEditor
                 if (!WriteCurrentSaveImmediately(false)) return;
             }
 
-            foreach (ListViewItem item in lvNpcs.Items)
+            foreach (ListViewItem item in lvNpcs.AllItems)
             {
                 if ((int)item.Tag == selectedNpcId)
                 {
-                    item.SubItems[4].Text = pending.Intimacy.ToString();
-                    item.SubItems[5].Text = GetNpcSaveTalentsSummary(selectedNpcId);
+                    item.SubItems[3].Text = pending.Intimacy.ToString();
+                    item.SubItems[4].Text = GetNpcSaveTalentsSummary(selectedNpcId);
                     item.BackColor = Color.FromArgb(215, 245, 222);
                     break;
                 }
@@ -4011,181 +3097,6 @@ namespace WorldApartSaveEditor
         private const int MaxNewStacksPerAdd = 200;
         private const int MaxIntimacy = 500;   // 游戏里满好感是 500（存档里所有 NPC 好感都不超过 500）
 
-        private void BuildBagTab(TabPage tab)
-        {
-            // 用 Dock 布局：创建时面板尺寸还是默认的小尺寸，用绝对坐标会错位
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = 560; } catch { } };
-            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 400) split.SplitterDistance = 560; } catch { } };
-
-            // ---- 左侧：当前背包 ----
-            var pnlLeft = split.Panel1;
-            pnlLeft.Padding = new Padding(8);
-            var pnlLeftTop = new Panel { Dock = DockStyle.Top, Height = 30 };
-            lblBagSummary = new Label { Text = "当前背包：未加载存档", Location = new Point(2, 6), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
-            pnlLeftTop.Controls.Add(lblBagSummary);
-
-            lvBag = new ListView
-            {
-                Dock = DockStyle.Fill,
-                View = View.Details,
-                FullRowSelect = true,
-                GridLines = true,
-                HideSelection = false,
-                MultiSelect = false
-            };
-            lvBag.Columns.Add("名称", 124);
-            lvBag.Columns.Add("阶数", 44);
-            lvBag.Columns.Add("境界", 48);
-            lvBag.Columns.Add("品级", 48);
-            lvBag.Columns.Add("类型", 68);
-            lvBag.Columns.Add("数量", 66);
-            lvBag.Columns.Add("每格上限", 64);
-            lvBag.Columns.Add("ID", 68);
-            lvBag.Columns.Add("格式", 50);
-            lvBag.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvBag.SelectedItems.Count == 0) return;
-                var tag = (long[])lvBag.SelectedItems[0].Tag;
-                numBagCount.Maximum = Math.Max(1, tag[2]);
-                numBagCount.Value = Math.Max(1, Math.Min(tag[2], tag[1]));
-            };
-
-            var pnlLeftBottom = new Panel { Dock = DockStyle.Bottom, Height = 84 };
-            var lblCnt = new Label { Text = "选中这一格的新数量：", Location = new Point(2, 16), AutoSize = true };
-            numBagCount = new NumericUpDown { Minimum = 1, Maximum = 999999999, Value = 1, Width = 130, ThousandsSeparator = true, Location = new Point(150, 12) };
-            var btnSetCount = new Button
-            {
-                Text = "修改数量并写入存档",
-                Size = new Size(180, 30),
-                Location = new Point(290, 9),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            btnSetCount.Click += (s, e) => SetSelectedBagStackCount();
-            var btnDelete = new Button { Text = "🗑 删除选中的这一格", Location = new Point(290, 46), Size = new Size(180, 30) };
-            btnDelete.Click += (s, e) => DeleteSelectedBagStack();
-            pnlLeftBottom.Controls.AddRange(new Control[] { lblCnt, numBagCount, btnSetCount, btnDelete });
-
-            // 先加 Fill，再加 Top/Bottom（WinForms 按反序停靠）
-            pnlLeft.Controls.Add(lvBag);
-            pnlLeft.Controls.Add(pnlLeftBottom);
-            pnlLeft.Controls.Add(pnlLeftTop);
-
-            // ---- 右侧：添加物品 ----
-            var pnlRight = split.Panel2;
-            pnlRight.Padding = new Padding(8);
-            var pnlRightTop = new Panel { Dock = DockStyle.Top, Height = 66 };
-            var lblAddTitle = new Label { Text = "添加物品到背包", Location = new Point(2, 4), AutoSize = true, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
-
-            var lblSearch = new Label { Text = "搜索名称/ID：", Location = new Point(2, 38), AutoSize = true };
-            txtSearchItem = new TextBox { Location = new Point(95, 34), Width = 170 };
-            txtSearchItem.TextChanged += (s, e) => RefreshAddItemList();
-
-            var lblBagPage = new Label { Text = "分类：", Location = new Point(280, 38), AutoSize = true };
-            cmbItemBag = new ComboBox { Location = new Point(325, 34), Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbItemBag.Items.Add("全部");
-            foreach (var tn in GameDatabase.ItemList.Where(x => x.Addable > 0).Select(x => x.TypeName).Distinct().OrderBy(x => x))
-                cmbItemBag.Items.Add(tn);
-            cmbItemBag.SelectedIndex = 0;
-            cmbItemBag.SelectedIndexChanged += (s, e) => RefreshAddItemList();
-
-            chkShowUnverified = new CheckBox { Text = "显示未验证的物品", Location = new Point(490, 36), AutoSize = true };
-            chkShowUnverified.CheckedChanged += (s, e) => RefreshAddItemList();
-            pnlRightTop.Controls.AddRange(new Control[] { lblAddTitle, lblSearch, txtSearchItem, lblBagPage, cmbItemBag, chkShowUnverified });
-
-            lvAddItems = new ListView
-            {
-                Dock = DockStyle.Fill,
-                View = View.Details,
-                FullRowSelect = true,
-                GridLines = true,
-                HideSelection = false,
-                MultiSelect = false
-            };
-            lvAddItems.Columns.Add("名称", 140);
-            lvAddItems.Columns.Add("阶数", 44);
-            lvAddItems.Columns.Add("境界", 48);
-            lvAddItems.Columns.Add("ID", 60);
-            lvAddItems.Columns.Add("类型", 84);
-            lvAddItems.Columns.Add("品质", 50);
-            lvAddItems.Columns.Add("每格上限", 70);
-            lvAddItems.Columns.Add("状态", 70);
-            lvAddItems.SelectedIndexChanged += (s, e) =>
-            {
-                var it = GetSelectedAddItem();
-                string extra = "";
-                if (it != null)
-                {
-                    if (it.Addable == 2) extra = "\r\n⚠ 未验证：这一类物品在你的存档里没出现过，添加后游戏能否正常识别无法保证。";
-                    else if (it.Addable == 3) extra = "\r\n任务物品：凭空加出来可能让相关任务提前满足条件或出现异常。";
-                    else if (it.Format == 2) extra = "\r\n会以【未炼制】的法宝加入，没有词条。";
-                    else if (it.Format == 4) extra = "\r\n会以【未鉴定】的璞石加入。";
-                    else if (it.Format == 5) extra = "\r\n功法/心法书，加入后在背包里使用即可学习。";
-                }
-                lblItemDesc.Text = it == null ? "" : string.Format("{0}：{1}{2}", it.Name, it.Desc, extra);
-                cmbPillGrade.Visible = lblPillGrade.Visible = it != null && it.Format == 3;
-            };
-
-            var pnlRightBottom = new Panel { Dock = DockStyle.Bottom, Height = 172 };
-            lblItemDesc = new Label
-            {
-                Location = new Point(2, 6),
-                Size = new Size(640, 50),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                ForeColor = Color.FromArgb(45, 75, 110)
-            };
-
-            var lblAddCnt = new Label { Text = "添加数量：", AutoSize = true, Location = new Point(2, 70) };
-            numAddCount = new NumericUpDown { Minimum = 1, Maximum = 999999999, Value = 1, Width = 130, ThousandsSeparator = true, Location = new Point(80, 66) };
-
-            var btnAdd = new Button
-            {
-                Text = "添加到背包并写入存档",
-                Size = new Size(200, 32),
-                Location = new Point(222, 62),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font, FontStyle.Bold)
-            };
-            btnAdd.Click += (s, e) =>
-            {
-                var it = GetSelectedAddItem();
-                if (it == null) { MessageBox.Show(this, "请先在列表里选一个物品。", "提示"); return; }
-                AddItemAndWrite(it, (long)numAddCount.Value);
-            };
-
-            var btnStone1 = new Button { Text = "灵石 +10万", Size = new Size(92, 32), Location = new Point(428, 62) };
-            btnStone1.Click += (s, e) => AddItemAndWrite(GameDatabase.Items[50000], 100000);
-            var btnStone2 = new Button { Text = "灵石 +100万", Size = new Size(98, 32), Location = new Point(524, 62) };
-            btnStone2.Click += (s, e) => AddItemAndWrite(GameDatabase.Items[50000], 1000000);
-
-            var lblNote = new Label
-            {
-                Text = "说明：法宝、丹药、功法/心法、璞石、任务物品带有额外数据，不能凭空添加（丹药可以在左边改数量）。",
-                AutoSize = true,
-                Location = new Point(2, 134),
-                ForeColor = Color.FromArgb(120, 90, 40)
-            };
-            lblPillGrade = new Label { Text = "丹药品级：", AutoSize = true, Location = new Point(2, 106), Visible = false };
-            cmbPillGrade = new ComboBox { Location = new Point(80, 102), Width = 80, DropDownStyle = ComboBoxStyle.DropDownList, Visible = false };
-            // 游戏现在的丹药品级叫法：存档 grade 1/2/3 = 玄阶 / 地阶 / 天阶（以前叫凡品 / 仙品 / 神品）。
-            // 神阶 = 4（游戏代码 PillGrade：Failed 0 / Xuan 1 / Di 2 / Tian 3 / God 4）；游戏里要林砚泉的天赋「凝结神丹」才能炼出来
-            cmbPillGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶", "神阶" });
-            cmbPillGrade.SelectedIndex = 0;
-            lblNote.Text = "说明：已炼制的法宝（带词条）、本命法宝、虚拟物品、机关道具，以及没有学习效果的功法/没有丹方的丹药不能添加。";
-            pnlRightBottom.Controls.AddRange(new Control[] { lblItemDesc, lblAddCnt, numAddCount, btnAdd, btnStone1, btnStone2, lblPillGrade, cmbPillGrade, lblNote });
-
-            pnlRight.Controls.Add(lvAddItems);
-            pnlRight.Controls.Add(pnlRightBottom);
-            pnlRight.Controls.Add(pnlRightTop);
-
-            tab.Controls.Add(split);
-            RefreshAddItemList();
-        }
-
         private ItemInfo GetSelectedAddItem()
         {
             if (lvAddItems.SelectedItems.Count == 0) return null;
@@ -4196,19 +3107,11 @@ namespace WorldApartSaveEditor
         private void RefreshAddItemList()
         {
             if (lvAddItems == null) return;
-            string kw = (txtSearchItem.Text ?? "").Trim();
-            string cat = cmbItemBag.SelectedIndex > 0 ? (string)cmbItemBag.SelectedItem : null;
-            bool showUnverified = chkShowUnverified.Checked;
-
             lvAddItems.BeginUpdate();
             lvAddItems.Items.Clear();
             foreach (var it in GameDatabase.ItemList)
             {
                 if (it.Addable == 0) continue;
-                if (it.Addable == 2 && !showUnverified) continue;
-                if (cat != null && it.TypeName != cat) continue;
-                if (kw.Length > 0 && it.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 && !it.Id.ToString().Contains(kw)) continue;
-
                 var lvi = new ListViewItem(it.Name) { Tag = it.Id };
                 lvi.SubItems.Add(it.TierText);
                 lvi.SubItems.Add(it.RealmText);
@@ -4303,7 +3206,7 @@ namespace WorldApartSaveEditor
                     lvi.SubItems.Add(maxPer >= 999999999 ? "无上限" : maxPer.ToString());
                     lvi.SubItems.Add(iid.ToString());
                     lvi.SubItems.Add(FormatKindText(kind));
-                    if (kind != 0 && kind != 3) lvi.ForeColor = Color.Gray;
+                    if (kind != 0 && kind != 3) lvi.ForeColor = Ui.Sub;
                     lvBag.Items.Add(lvi);
                     stacks++;
                 }
@@ -4311,6 +3214,7 @@ namespace WorldApartSaveEditor
             lvBag.EndUpdate();
             lblBagSummary.Text = items == null ? "当前背包：未找到背包数据" : string.Format("当前背包：{0} 格物品    灵石：{1:N0}", stacks, stones);
             RefreshSpecialPills();   // 列表里有背包数量
+            RefreshFruits();
         }
 
         private MsgPackNode FindBagStackByUid(long uid)
@@ -4557,10 +3461,8 @@ namespace WorldApartSaveEditor
         //   （游戏 NpcTalentGeneration.CanCommitOccurrences 拿它和已生成的人数比），不是同道叠加上限。
         //   同名天赋几名同道同时带着是否叠加，没有从游戏里确认，以游戏同道页「已获得天赋效果」为准。
         // =========================================================================
-        private TabPage talentDexPage;
-        private ListView lvTalentDex, lvTalentHolders;
+        private SmartList lvTalentDex, lvTalentHolders;
         private TextBox txtTalentSearch, txtTalentInfo;
-        private ComboBox cmbTalentPool, cmbTalentQuality, cmbTalentCat;
         private CheckBox chkTalentAllyOnly, chkTalentHidePreview;
         private Label lblTalentAllySummary, lblTalentTitle, lblTalentCount;
         private int selectedDexTalent;
@@ -4599,66 +3501,6 @@ namespace WorldApartSaveEditor
                 case 2: return Color.FromArgb(35, 90, 170);
                 default: return Color.FromArgb(40, 125, 60);
             }
-        }
-
-        private void BuildTalentDexTab(TabPage tab)
-        {
-            talentDexPage = tab;
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
-            Action fit = () => { try { if (split.Width > 900) split.SplitterDistance = split.Width - 440; } catch { } };
-            Shown += (s, e) => fit();
-            tab.Enter += (s, e) => { fit(); RefreshTalentDex(); };
-
-            // ---- 左：筛选 + 列表 ----
-            var pnlLeft = split.Panel1;
-            pnlLeft.Padding = new Padding(8);
-            var pnlFilter = new Panel { Dock = DockStyle.Top, Height = 66 };
-            pnlFilter.Controls.Add(new Label { Text = "搜索：", Location = new Point(0, 7), AutoSize = true });
-            txtTalentSearch = new TextBox { Location = new Point(44, 3), Width = 170 };
-            cmbTalentPool = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(224, 3), Width = 110 };
-            cmbTalentPool.Items.AddRange(new object[] { "全部来源", "1 号池", "2 号池", "3 号池", "固定天赋" });
-            cmbTalentQuality = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(342, 3), Width = 110 };
-            cmbTalentQuality.Items.AddRange(new object[] { "全部品质", "仙品·红", "极品·金", "上品·紫", "良品·蓝", "凡品·绿" });
-            cmbTalentCat = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(460, 3), Width = 110 };
-            cmbTalentCat.Items.AddRange(new object[] { "全部类别", "战斗", "修炼", "游历/采集", "丹器/经商", "社交/同道", "性格/固有" });
-            foreach (var c in new[] { cmbTalentPool, cmbTalentQuality, cmbTalentCat }) c.SelectedIndex = 0;
-            chkTalentAllyOnly = new CheckBox { Text = "只看同道身上有的", Location = new Point(0, 38), AutoSize = true };
-            chkTalentHidePreview = new CheckBox { Text = "隐藏未实装的", Location = new Point(150, 38), AutoSize = true, Checked = true };
-            lblTalentCount = new Label { Location = new Point(270, 40), AutoSize = true, ForeColor = Color.FromArgb(90, 90, 90) };
-            pnlFilter.Controls.AddRange(new Control[] { txtTalentSearch, cmbTalentPool, cmbTalentQuality, cmbTalentCat, chkTalentAllyOnly, chkTalentHidePreview, lblTalentCount });
-            EventHandler refill = (s, e) => FillTalentDexList();
-            txtTalentSearch.TextChanged += refill;
-            cmbTalentPool.SelectedIndexChanged += refill;
-            cmbTalentQuality.SelectedIndexChanged += refill;
-            cmbTalentCat.SelectedIndexChanged += refill;
-            chkTalentAllyOnly.CheckedChanged += refill;
-            chkTalentHidePreview.CheckedChanged += refill;
-
-            lblTalentAllySummary = new Label { Dock = DockStyle.Top, Height = 74, ForeColor = Color.FromArgb(45, 75, 110), Padding = new Padding(0, 4, 0, 0) };
-            lvTalentDex = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "天赋", w = 104 }, new { t = "品质", w = 66 }, new { t = "类别", w = 76 }, new { t = "来源", w = 66 }, new { t = "世界上限", w = 64 }, new { t = "同道里", w = 56 }, new { t = "存档里", w = 54 }, new { t = "效果", w = 620 } })
-                lvTalentDex.Columns.Add(c.t, c.w);
-            lvTalentDex.SelectedIndexChanged += (s, e) => { if (lvTalentDex.SelectedItems.Count > 0) ShowTalentDetail((int)lvTalentDex.SelectedItems[0].Tag); };
-            pnlLeft.Controls.Add(lvTalentDex);
-            pnlLeft.Controls.Add(lblTalentAllySummary);
-            pnlLeft.Controls.Add(pnlFilter);
-
-            // ---- 右：详情 + 谁带着 ----
-            var pnlRight = split.Panel2;
-            pnlRight.Padding = new Padding(10, 8, 8, 8);
-            lblTalentTitle = new Label { Dock = DockStyle.Top, Height = 32, Text = "在左边选一个天赋", Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
-            txtTalentInfo = new TextBox { Dock = DockStyle.Top, Height = 260, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246), Font = new Font("Microsoft YaHei UI", 9.5f) };
-            var lblHolders = new Label { Dock = DockStyle.Top, Height = 28, Text = "存档里带着这个天赋的人（双击跳到 NPC 天赋页去改）", Padding = new Padding(0, 8, 0, 0), Font = new Font(Font, FontStyle.Bold) };
-            lvTalentHolders = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "名字", w = 96 }, new { t = "关系", w = 92 }, new { t = "槽位", w = 120 }, new { t = "状态", w = 110 } })
-                lvTalentHolders.Columns.Add(c.t, c.w);
-            lvTalentHolders.DoubleClick += (s, e) => { if (lvTalentHolders.SelectedItems.Count > 0) JumpToNpcById((int)lvTalentHolders.SelectedItems[0].Tag); };
-            pnlRight.Controls.Add(lvTalentHolders);
-            pnlRight.Controls.Add(lblHolders);
-            pnlRight.Controls.Add(txtTalentInfo);
-            pnlRight.Controls.Add(lblTalentTitle);
-
-            tab.Controls.Add(split);
         }
 
         // 扫一遍存档里所有 NPC 的天赋槽，记下每个天赋谁带着
@@ -4726,25 +3568,15 @@ namespace WorldApartSaveEditor
         private void FillTalentDexList()
         {
             if (lvTalentDex == null) return;
-            string q = txtTalentSearch.Text.Trim();
-            int pool = cmbTalentPool.SelectedIndex, qi = cmbTalentQuality.SelectedIndex, ci = cmbTalentCat.SelectedIndex;
             int keep = selectedDexTalent;
             lvTalentDex.BeginUpdate();
             lvTalentDex.Items.Clear();
             foreach (var t in GameDatabase.TalentList)
             {
-                if (chkTalentHidePreview.Checked && t.PreviewOnly) continue;
                 var grp = TalentGroupOf(t.Id);
                 if (grp.Count > 1 && grp[0].Id != t.Id) continue;   // 同名的其它版本合并在第一行里
-                if (pool >= 1 && pool <= 3 && !grp.Any(x => x.PoolId == pool)) continue;
-                if (pool == 4 && !grp.Any(x => x.PoolId == 0)) continue;
-                if (qi > 0 && t.Quality != 6 - qi) continue;
-                if (ci > 0 && t.Category != ci) continue;
                 var hs = HoldersOf(t.Id);
-                // 搜索也能搜人名：输入「芊儿」列出她身上的天赋
-                if (q.Length > 0 && t.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && t.Desc.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && !hs.Any(h => NpcName(h.NpcId).Contains(q))) continue;
                 int allyOn = hs.Count(h => h.Ally && h.Unlocked && !h.Dead), allyAll = hs.Count(h => h.Ally);
-                if (chkTalentAllyOnly.Checked && allyAll == 0) continue;
                 var it = new ListViewItem(t.Name) { Tag = t.Id, ForeColor = TalentQualityColor(t.Quality) };
                 it.SubItems.Add(t.QualityText);
                 it.SubItems.Add(t.CategoryText);
@@ -4760,7 +3592,6 @@ namespace WorldApartSaveEditor
                 if (t.Id == TalentGroupKey(keep)) it.Selected = true;
             }
             lvTalentDex.EndUpdate();
-            lblTalentCount.Text = string.Format("共 {0} 个　绿底 = 同道身上有　橙底 = 两名以上同道都有", lvTalentDex.Items.Count);
             if (lvTalentDex.SelectedItems.Count > 0) lvTalentDex.SelectedItems[0].EnsureVisible();
         }
 
@@ -4790,7 +3621,7 @@ namespace WorldApartSaveEditor
             }
             else if (t.PoolId > 0)
             {
-                sb.AppendLine(string.Format("来源：{0}随机天赋。NPC 的随机槽位如果是 {1} 号池，就有机会抽到；在【NPC 天赋】页可以直接给这种槽位换上。", t.PoolText, t.PoolId));
+                sb.AppendLine(string.Format("来源：{0}随机天赋。NPC 的随机槽位如果是 {1} 号池，就有机会抽到；在【NPC 编辑】页可以直接给这种槽位换上。", t.PoolText, t.PoolId));
                 sb.AppendLine(t.WorldCap > 0
                     ? string.Format("世界上限：随机生成时全世界最多 {0} 名 NPC 会抽到（用修改器换上的不受这个限制）。", t.WorldCap)
                     : "世界上限：不限，随机生成时谁都可能抽到。");
@@ -4824,7 +3655,7 @@ namespace WorldApartSaveEditor
                 it.SubItems.Add(h.Dead ? "已故" : !h.Unlocked ? "槽位未解锁" : h.Ally ? "✔ 生效中" : "已解锁（不是同道）");
                 if (h.Dead) it.ForeColor = Color.FromArgb(170, 50, 50);
                 else if (h.Ally && h.Unlocked) it.ForeColor = Color.FromArgb(22, 120, 70);
-                else if (!h.Unlocked) it.ForeColor = Color.Gray;
+                else if (!h.Unlocked) it.ForeColor = Ui.Sub;
                 lvTalentHolders.Items.Add(it);
             }
             lvTalentHolders.EndUpdate();
@@ -4836,7 +3667,7 @@ namespace WorldApartSaveEditor
         //   存档里的灵宠在 playerModel.battle_pets（格式见 GetPetListNode）。这一页显示图鉴、
         //   把结契 / 培养要用的物品补进背包，并能改已结契灵宠的等阶（被动灵技、出战队伍留给游戏里选）。
         // =========================================================================
-        private ListView lvPets;
+        private SmartList lvPets;
         private Label lblPetTitle;
         private TextBox txtPetInfo;
         private Label lblPetSave;
@@ -4851,65 +3682,6 @@ namespace WorldApartSaveEditor
         private int[,] petPassiveIds = new int[3, 2];
         private Button btnPetPassive;
         private const int PetMaxOpenRank = 2;   // 化形（第 3 阶）对应元婴，tbconstants.pet 里 PET_NASCENT_SOUL_BREAKTHROUGH_ENABLED = false
-
-        private void BuildPetTab(TabPage tab)
-        {
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = 470; } catch { } };
-            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 300) split.SplitterDistance = 470; } catch { } RefreshPetTab(); };
-
-            var pnlLeft = split.Panel1;
-            pnlLeft.Padding = new Padding(8);
-            var lblList = new Label { Text = "全部灵宠（" + MiscDatabase.Pets.Count + " 只）", Dock = DockStyle.Top, Height = 26, Font = new Font(Font, FontStyle.Bold) };
-            lvPets = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            lvPets.Columns.Add("名字", 82);
-            lvPets.Columns.Add("品质", 46);
-            lvPets.Columns.Add("种族", 46);
-            lvPets.Columns.Add("五行", 40);
-            lvPets.Columns.Add("结契信物", 110);
-            lvPets.Columns.Add("存档里", 100);
-            lvPets.SelectedIndexChanged += (s, e) => { if (lvPets.SelectedItems.Count > 0) SelectPet((int)lvPets.SelectedItems[0].Tag); };
-            pnlLeft.Controls.Add(lvPets);
-            pnlLeft.Controls.Add(lblList);
-
-            var pnlRight = split.Panel2;
-            pnlRight.Padding = new Padding(12);
-            lblPetSave = new Label { Dock = DockStyle.Top, Height = 46, ForeColor = Color.FromArgb(45, 75, 110), Text = "" };
-            lblPetTitle = new Label { Dock = DockStyle.Top, Height = 32, Text = "请在左边选一只灵宠", Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
-            txtPetInfo = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246), Font = new Font("Microsoft YaHei UI", 9.5f) };
-            var pnlBtns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(0, 8, 0, 0) };
-            btnPetContractItems = new Button { Text = "把结契要的信物补齐到背包", Size = new Size(230, 36), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnPetGrowItems = new Button { Text = "把培养到化形的材料补齐到背包", Size = new Size(250, 36), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnPetContractItems.Click += (s, e) => { var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId); if (p != null) TopUpItemsAndWrite(PetContractNeeds(p), "结契【" + p.Name + "】"); };
-            btnPetGrowItems.Click += (s, e) => { var p = MiscDatabase.Pets.FirstOrDefault(x => x.NpcId == selectedPetId); if (p != null) TopUpItemsAndWrite(PetGrowNeeds(p), "把【" + p.Name + "】培养到" + MiscDatabase.PetRankName(PetMaxRank(p))); };
-            pnlBtns.Controls.Add(btnPetContractItems);
-            pnlBtns.Controls.Add(btnPetGrowItems);
-            var pnlRank = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 6, 0, 0) };
-            pnlRank.Controls.Add(new Label { Text = "已结契灵宠的等阶：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) });
-            cmbPetRank = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Enabled = false };
-            btnPetRank = new Button { Text = "写入等阶", Size = new Size(110, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnPetRank.Click += (s, e) => SetPetRankAndWrite();
-            pnlRank.Controls.Add(cmbPetRank);
-            pnlRank.Controls.Add(btnPetRank);
-            var pnlPassive = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 6, 0, 0), WrapContents = false };
-            pnlPassive.Controls.Add(new Label { Text = "被动灵技：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) });
-            for (int i = 0; i < 3; i++)
-            {
-                cmbPetPassive[i] = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 168, Enabled = false };
-                pnlPassive.Controls.Add(cmbPetPassive[i]);
-            }
-            btnPetPassive = new Button { Text = "写入被动", Size = new Size(100, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Enabled = false };
-            btnPetPassive.Click += (s, e) => SetPetPassivesAndWrite();
-            pnlPassive.Controls.Add(btnPetPassive);
-            pnlRight.Controls.Add(txtPetInfo);
-            pnlRight.Controls.Add(pnlRank);   // 要在 txtPetInfo（Fill）之后加，才会排在按钮上方而不被挡住
-            pnlRight.Controls.Add(pnlPassive);
-            pnlRight.Controls.Add(pnlBtns);
-            pnlRight.Controls.Add(lblPetTitle);
-            pnlRight.Controls.Add(lblPetSave);
-
-            tab.Controls.Add(split);
-        }
 
         private static string PetItemName(int id)
         {
@@ -4970,7 +3742,7 @@ namespace WorldApartSaveEditor
             if (pm == null || pm.Kind != MsgPackKind.Map) return "";
             var bp = pm.GetMapValue("battle_pets");
             if (bp == null) return "这个存档是结丹期之前的版本，还没有灵宠系统。";
-            if (bp.Kind == MsgPackKind.Nil) return "这个存档里还没有结契的灵宠。先在游戏里结契（可以用下面的按钮把信物补进背包），存档后就能在这里改等阶。";
+            if (bp.Kind == MsgPackKind.Nil) return "这个存档里还没有结契的灵宠。先在游戏里结契（可以用右边的按钮把信物补进背包），存档后就能在这里改等阶。";
             var pets = GetPetListNode();
             if (pets != null)
             {
@@ -4983,7 +3755,7 @@ namespace WorldApartSaveEditor
                 }
                 var team = bp.GetMapValue("team");
                 if (team != null && team.Kind == MsgPackKind.Array) foreach (var x in team.ArrayItems) if (x.AsInt64(0) > 0) petTeamInSave.Add(x.AsInt32(0));
-                return string.Format("已结契 {0} 只灵宠，出战 {1} 只（列表里“存档里”一栏）。可以在下面改已结契灵宠的等阶；出战队伍和被动灵技在游戏里调整。", petRanksInSave.Count, petTeamInSave.Count);
+                return string.Format("已结契 {0} 只灵宠，出战 {1} 只（列表里“存档里”一栏）。选中已结契的灵宠，右边可以改等阶和被动灵技；出战队伍在游戏里调整。", petRanksInSave.Count, petTeamInSave.Count);
             }
             var petIds = new HashSet<int>(MiscDatabase.Pets.Select(x => x.NpcId));
             var stack = new Stack<MsgPackNode>(); stack.Push(bp);
@@ -5249,7 +4021,7 @@ namespace WorldApartSaveEditor
         //     pending_alchemy_affixes = 洗练后还没确认的词条
         //   词条定义来自 tbalchemyartifactaffixpool（内置为 affix_db.tsv）
         // =========================================================================
-        private ListView lvArtifacts;
+        private SmartList lvArtifacts;
         private Label lblArtTitle;
         private Label[] lblArtAttr = new Label[3];
         private NumericUpDown[] numArtAttr = new NumericUpDown[3];
@@ -5277,113 +4049,12 @@ namespace WorldApartSaveEditor
             }
         }
 
-        private void BuildArtifactTab(TabPage tab)
-        {
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = 430; } catch { } };
-            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 300) split.SplitterDistance = 430; } catch { } };
-
-            // 左：法宝列表
-            var pnlLeft = split.Panel1;
-            pnlLeft.Padding = new Padding(8);
-            var lblList = new Label { Text = "背包里的法宝（只有炼制出来的才有词条）", Dock = DockStyle.Top, Height = 26, Font = new Font(Font, FontStyle.Bold) };
-            lvArtifacts = new ListView
-            {
-                Dock = DockStyle.Fill,
-                View = View.Details,
-                FullRowSelect = true,
-                GridLines = true,
-                HideSelection = false,
-                MultiSelect = false
-            };
-            lvArtifacts.Columns.Add("名称", 120);
-            lvArtifacts.Columns.Add("品阶", 55);
-            lvArtifacts.Columns.Add("评分", 50);
-            lvArtifacts.Columns.Add("装备中", 55);
-            lvArtifacts.Columns.Add("词条", 120);
-            lvArtifacts.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvArtifacts.SelectedItems.Count > 0) SelectArtifact((long)lvArtifacts.SelectedItems[0].Tag);
-            };
-            pnlLeft.Controls.Add(lvArtifacts);
-            pnlLeft.Controls.Add(lblList);
-
-            // 右：编辑区
-            var pnlRight = split.Panel2;
-            pnlRight.Padding = new Padding(12);
-            pnlRight.AutoScroll = true;
-
-            lblArtTitle = new Label { Text = "请在左边选一件法宝", Location = new Point(12, 10), AutoSize = true, Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120) };
-
-            var grpAttr = new GroupBox { Text = "主属性", Location = new Point(12, 42), Size = new Size(700, 120) };
-            for (int i = 0; i < 3; i++)
-            {
-                lblArtAttr[i] = new Label { Location = new Point(16, 28 + i * 30), Size = new Size(120, 22), Text = "" };
-                numArtAttr[i] = new NumericUpDown { Location = new Point(140, 25 + i * 30), Width = 110, Minimum = 0, Maximum = 999999 };
-                grpAttr.Controls.Add(lblArtAttr[i]);
-                grpAttr.Controls.Add(numArtAttr[i]);
-            }
-
-            var grpAffix = new GroupBox { Text = "词条（下拉框选词条，右边填数值）", Location = new Point(12, 172), Size = new Size(700, 200) };
-            for (int i = 0; i < MaxArtifactAffixes; i++)
-            {
-                int idx = i;
-                var lbl = new Label { Text = "词条 " + (i + 1) + "：", Location = new Point(16, 30 + i * 40), AutoSize = true };
-                cmbArtAffix[i] = new ComboBox { Location = new Point(80, 26 + i * 40), Width = 380, DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 460, MaxDropDownItems = 25 };
-                foreach (var a in GameDatabase.AffixList) cmbArtAffix[i].Items.Add(a);
-                cmbArtAffix[i].SelectedIndexChanged += (s, e) => UpdateAffixRangeLabel(idx);
-                numArtAffix[i] = new NumericUpDown { Location = new Point(470, 26 + i * 40), Width = 90, DecimalPlaces = 2, Increment = 0.1m, Minimum = -9999, Maximum = 9999 };
-                lblArtAffixRange[i] = new Label { Location = new Point(568, 30 + i * 40), Size = new Size(125, 22), ForeColor = Color.FromArgb(90, 90, 90) };
-                grpAffix.Controls.AddRange(new Control[] { lbl, cmbArtAffix[i], numArtAffix[i], lblArtAffixRange[i] });
-            }
-
-            chkArtAllowOutOfRange = new CheckBox { Text = "允许数值超出游戏正常范围（不推荐）", Location = new Point(16, 382), AutoSize = true };
-            lblArtPending = new Label { Location = new Point(16, 410), Size = new Size(690, 22), ForeColor = Color.FromArgb(150, 90, 20) };
-            chkArtClearPending = new CheckBox { Text = "同时清除这件法宝\"洗练后还没确认\"的词条", Location = new Point(16, 434), AutoSize = true, Checked = true };
-
-            var btnApply = new Button
-            {
-                Text = "写入这件法宝的修改",
-                Location = new Point(16, 468),
-                Size = new Size(230, 36),
-                BackColor = Color.FromArgb(22, 120, 70),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(Font, FontStyle.Bold)
-            };
-            btnApply.Click += (s, e) => ApplyArtifactEdits();
-
-            var lblNote = new Label
-            {
-                Text = "说明：词条数值按游戏规则限制在该词条的最小~最大值之间；标\"⚠未实装\"的是游戏自己标注还没启用的词条，选了可能没效果。\r\n改词条不会重算评分；要改品阶（会按炼制原型重设主属性和评分）请用下面的按钮。",
-                Location = new Point(16, 514),
-                Size = new Size(700, 64),
-                ForeColor = Color.FromArgb(120, 90, 40)
-            };
-
-            // 品阶 / 加词条槽
-            var grpTier = new GroupBox { Text = "品阶 && 词条槽（单独写入）", Location = new Point(12, 584), Size = new Size(700, 64) };
-            var lblTier = new Label { Text = "品阶：", Location = new Point(14, 28), AutoSize = true };
-            cmbArtTier = new ComboBox { Location = new Point(60, 24), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbArtTier.Items.AddRange(TierNames.Skip(1).Cast<object>().ToArray());
-            var btnTier = new Button { Text = "改品阶（重设主属性和评分）", Location = new Point(160, 21), Size = new Size(230, 30) };
-            btnTier.Click += (s, e) => SetArtifactTierAndWrite();
-            var btnAddAffix = new Button { Text = "➕ 加一条词条槽（炼气2/筑基3/结丹4）", Location = new Point(400, 21), Size = new Size(260, 30) };
-            btnAddAffix.Click += (s, e) => AddArtifactAffixSlotAndWrite();
-            grpTier.Controls.AddRange(new Control[] { lblTier, cmbArtTier, btnTier, btnAddAffix });
-
-            var lblSigMoved = new Label { Text = "本命法宝在左侧单独的【本命法宝】页里。", Location = new Point(12, 668), AutoSize = true, ForeColor = Color.Gray };
-            pnlRight.Controls.AddRange(new Control[] { lblArtTitle, grpAttr, grpAffix, chkArtAllowOutOfRange, lblArtPending, chkArtClearPending, btnApply, lblNote, grpTier, lblSigMoved });
-            tab.Controls.Add(split);
-            SetArtifactEditorEnabled(false);
-        }
-
         private void SetArtifactEditorEnabled(bool on)
         {
             for (int i = 0; i < 3; i++)
             {
                 numArtAttr[i].Enabled = on && i < selectedArtifactAttrCount;
-                lblArtAttr[i].Visible = numArtAttr[i].Visible = i < selectedArtifactAttrCount;
+                rowArtAttr[i].Visible = i < selectedArtifactAttrCount;
             }
             for (int i = 0; i < MaxArtifactAffixes; i++)
                 cmbArtAffix[i].Enabled = numArtAffix[i].Enabled = on && i < selectedArtifactAffixCount;
@@ -5437,7 +4108,7 @@ namespace WorldApartSaveEditor
         private TextBox txtSigArt;
         private readonly Dictionary<int, NumericUpDown> numSigCount = new Dictionary<int, NumericUpDown>();   // 统计项 → 次数
         private readonly Dictionary<int, Label> lblSigStage = new Dictionary<int, Label>();
-        private readonly Dictionary<int, GroupBox> grpSigArt = new Dictionary<int, GroupBox>();             // 本命法宝 id → 分组框
+        private readonly Dictionary<int, Card> grpSigArt = new Dictionary<int, Card>();             // 本命法宝 id → 分组框
         private readonly Dictionary<int, long> sigCountsInSave = new Dictionary<int, long>();
         // 游戏算温养次数的来源（反汇编 SignatureArtifactNurture.EffectiveCount 核对，四件法宝 8 个数值和游戏界面一致）：
         //   1 结为同道或道侣的不同的人 = signature_nurture_bonds 名单人数（只读）
@@ -5454,7 +4125,7 @@ namespace WorldApartSaveEditor
         private static readonly HashSet<int> SigMetricNurture = new HashSet<int> { 2, 4, 7, 8 };                                  // 改 signature_nurture_counts
         private static bool SigMetricEditable(int metric) { return SigMetricAchievement.ContainsKey(metric) || SigMetricNurture.Contains(metric); }
         private readonly Dictionary<int, long> sigFixedInSave = new Dictionary<int, long>();   // 统计项 → 不归修改器改的那部分
-        private ListView lvSigRefine;
+        private SmartList lvSigRefine;
         private Label lblSigRefine;
         private Button btnSigRefineWrite;
         private Button btnSigWrite;
@@ -5464,79 +4135,6 @@ namespace WorldApartSaveEditor
         private static IEnumerable<SigArtifactInfo> SelectableSigArtifacts()
         {
             return MiscDatabase.SigArtifacts.Values.Where(x => x.G1Metric > 0 && x.G2Metric > 0).OrderBy(x => x.Id);
-        }
-
-        private void BuildSigTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
-            var lblIntro = new Label
-            {
-                Location = new Point(12, 8), Size = new Size(1180, 40), ForeColor = Color.FromArgb(45, 75, 110),
-                Text = "温养次数在选本命法宝之前就开始累计，换法宝也不清零。每项分两段：结丹期只算第一段（攒够次数加到第一段上限）；元婴期起累计次数继续往上算，攒到总次数补到总上限。\r\n" +
-                       "加成按游戏同款公式算（每段越往后每次加得越多），和游戏本命法宝界面的「当前已增加」一致。填的是游戏算的总次数，有的来源修改器不改（见每行说明）。"
-            };
-            txtSigArt = new TextBox { Location = new Point(12, 52), Size = new Size(1180, 150), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(250, 250, 242) };
-            pnl.Controls.Add(lblIntro);
-            pnl.Controls.Add(txtSigArt);
-
-            int idx = 0;
-            foreach (var a in SelectableSigArtifacts())
-            {
-                var g = new GroupBox { Text = string.Format("{0}「{1}」", a.Name, a.NurtureName), Location = new Point(12 + (idx % 2) * 596, 212 + (idx / 2) * 178), Size = new Size(584, 168) };
-                grpSigArt[a.Id] = g;
-                AddSigRow(g, 0, a.G1Metric, a.G1Desc, GameDatabase.AttrName(a.G1Attr), a.G1TotalCount);
-                AddSigRow(g, 1, a.G2Metric, a.G2Desc, GameDatabase.AttrName(a.G2Attr), a.G2TotalCount);
-                pnl.Controls.Add(g);
-                idx++;
-            }
-            int by = 212 + ((idx + 1) / 2) * 178 + 4;
-            btnSigWrite = new Button { Text = "写入温养次数（自动备份）", Location = new Point(12, by), Size = new Size(230, 38), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnSigWrite.Click += (s, e) => WriteSigCountsAndWrite();
-            var btnStage1 = new Button { Text = "八项都填到第一段满", Location = new Point(256, by), Size = new Size(170, 38), FlatStyle = FlatStyle.Flat };
-            btnStage1.Click += (s, e) => FillSigCounts(false);
-            var btnFull = new Button { Text = "八项都填到满", Location = new Point(436, by), Size = new Size(140, 38), FlatStyle = FlatStyle.Flat };
-            btnFull.Click += (s, e) => FillSigCounts(true);
-            var btnReset = new Button { Text = "恢复成存档里的值", Location = new Point(586, by), Size = new Size(160, 38), FlatStyle = FlatStyle.Flat };
-            btnReset.Click += (s, e) => RefreshSignatureArtifactUI();
-            pnl.Controls.AddRange(new Control[] { btnSigWrite, btnStage1, btnFull, btnReset });
-
-            // 祭炼：勾上 = 已获得（存档 signature_refine_ids）；要求的境界高于你现在的境界就不能勾
-            var grpRef = new GroupBox { Text = "祭炼效果（当前本命法宝）——勾上表示已获得", Location = new Point(12, by + 50), Size = new Size(1180, 290) };
-            lvSigRefine = new ListView { Location = new Point(10, 22), Size = new Size(1158, 190), View = View.Details, CheckBoxes = true, FullRowSelect = true, GridLines = true, HideSelection = false };
-            foreach (var c in new[] { new { t = "祭炼", w = 110 }, new { t = "效果", w = 480 }, new { t = "游戏里的解锁条件", w = 330 }, new { t = "需要境界", w = 80 }, new { t = "存档里", w = 120 } })
-                lvSigRefine.Columns.Add(c.t, c.w);
-            lvSigRefine.ItemCheck += (s, e) =>
-            {
-                if (sigLoading) return;
-                var r = lvSigRefine.Items[e.Index].Tag as SigRefineInfo;
-                if (r != null && e.NewValue == CheckState.Checked && r.RequiredRealm > GetPlayerRealm())
-                {
-                    e.NewValue = e.CurrentValue;
-                    lblStatus.Text = string.Format("「{0}」要{1}才能祭炼，你现在是{2}，不能解锁。", r.Name, RealmNameOf(r.RequiredRealm), RealmNameOf(GetPlayerRealm()));
-                }
-            };
-            lblSigRefine = new Label { Location = new Point(10, 218), Size = new Size(1158, 34), ForeColor = Color.FromArgb(120, 90, 40),
-                Text = "灰色的条目要更高境界（多为元婴期），游戏这个版本还到不了，所以不能勾。直接解锁不用满足游戏里的条件；取消勾选会把已获得的祭炼去掉。" };
-            btnSigRefineWrite = new Button { Text = "写入祭炼（自动备份）", Location = new Point(10, 252), Size = new Size(200, 32), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnSigRefineWrite.Click += (s, e) => WriteSigRefinesAndWrite();
-            var btnRefAll = new Button { Text = "能解锁的全部勾上", Location = new Point(220, 252), Size = new Size(160, 32), FlatStyle = FlatStyle.Flat };
-            btnRefAll.Click += (s, e) => { foreach (ListViewItem it in lvSigRefine.Items) { var r = it.Tag as SigRefineInfo; if (r != null && r.RequiredRealm <= GetPlayerRealm()) it.Checked = true; } };
-            grpRef.Controls.AddRange(new Control[] { lvSigRefine, lblSigRefine, btnSigRefineWrite, btnRefAll });
-            pnl.Controls.Add(grpRef);
-            tab.Controls.Add(pnl);
-        }
-
-        private void AddSigRow(GroupBox g, int row, int metric, string desc, string attrName, long total)
-        {
-            int y = 24 + row * 70;
-            var lbl = new Label { Text = string.Format("{0}（{1}）", desc, attrName), Location = new Point(12, y + 3), Size = new Size(400, 20) };
-            var num = new NumericUpDown { Location = new Point(420, y), Width = 90, Minimum = 0, Maximum = Math.Max(1, total), Tag = metric };
-            var lblUnit = new Label { Text = "次", Location = new Point(514, y + 3), AutoSize = true };
-            var st = new Label { Location = new Point(12, y + 26), Size = new Size(560, 38), ForeColor = Color.FromArgb(90, 90, 90) };
-            num.ValueChanged += (s, e) => { if (!sigLoading) UpdateSigStageLabel(metric); };
-            numSigCount[metric] = num;
-            lblSigStage[metric] = st;
-            g.Controls.AddRange(new Control[] { lbl, num, lblUnit, st });
         }
 
         // 找到统计项属于哪件本命法宝的哪一项
@@ -5766,8 +4364,8 @@ namespace WorldApartSaveEditor
             foreach (var kv in grpSigArt)
             {
                 SigArtifactInfo a0; MiscDatabase.SigArtifacts.TryGetValue(kv.Key, out a0);
-                kv.Value.Text = string.Format("{0}「{1}」{2}", a0.Name, a0.NurtureName, kv.Key == curId ? "　★ 当前本命法宝" : "");
-                kv.Value.ForeColor = kv.Key == curId ? Color.FromArgb(160, 100, 20) : SystemColors.ControlText;
+                kv.Value.Title = string.Format("{0}「{1}」{2}", a0.Name, a0.NurtureName, kv.Key == curId ? "　★ 当前本命法宝" : "");
+                kv.Value.TitleColor = kv.Key == curId ? Ui.Warn : Ui.Ink;
             }
             if (sa == null || sa.Kind != MsgPackKind.Map) { RefreshSigRefineList(null, new List<long>()); txtSigArt.Text = "这个存档里没有本命法宝数据（游戏版本较旧，或者还没进入结丹期）。"; return; }
             if (!editable) { RefreshSigRefineList(null, new List<long>()); txtSigArt.Text = SigOldSaveHint; return; }
@@ -5845,7 +4443,7 @@ namespace WorldApartSaveEditor
                     it.SubItems.Add(r.Condition);
                     it.SubItems.Add(r.RequiredRealm > 0 ? RealmNameOf(r.RequiredRealm) : "—");
                     it.SubItems.Add(have ? "已获得" : lockedByRealm ? "境界不够，不能解锁" : "未获得");
-                    if (lockedByRealm && !have) it.ForeColor = Color.Gray;
+                    if (lockedByRealm && !have) it.ForeColor = Ui.Sub;
                     else if (have) it.ForeColor = Color.FromArgb(22, 120, 70);
                     lvSigRefine.Items.Add(it);
                 }
@@ -5915,7 +4513,7 @@ namespace WorldApartSaveEditor
                 lvi.SubItems.Add(crafted ? score.ToString() : "—");
                 lvi.SubItems.Add(eq ? "是" : "");
                 lvi.SubItems.Add(crafted ? affText : "（无词条）");
-                if (!crafted) lvi.ForeColor = Color.Gray;
+                if (!crafted) lvi.ForeColor = Ui.Sub;
                 lvArtifacts.Items.Add(lvi);
                 if (uid == keep) lvi.Selected = true;
             }
@@ -6157,84 +4755,11 @@ namespace WorldApartSaveEditor
 
         private static readonly HashSet<int> PercentAttrs = new HashSet<int> { 11, 12, 13, 101, 102, 103, 104, 108, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 51, 52, 53, 54, 55 };
 
-        private ListView lvAttrs;
+        private SmartList lvAttrs;
         private NumericUpDown numAttrMod;
         private Label lblAttrHint;
         private NumericUpDown numEnergy;
         private Label lblEnergyInfo;
-
-        private void BuildAttrTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-            var top = new Label
-            {
-                Dock = DockStyle.Top, Height = 44, ForeColor = Color.FromArgb(45, 75, 110),
-                Text = "每个属性 = 基础 + 成长 + 永久加成（吃果子、丹药、突破材料等）+ 本工具加成。这里只增删一条显示名为\"存档修改器\"的加成，不动你真实获得的加成。\r\n" +
-                       "百分比类属性（暴击率、暴击伤害、伤害加成等）用小数表示：0.1 = 10%。道途、天赋、装备等加成由游戏实时计算，不在这里。"
-            };
-            lvAttrs = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var col in new[] { "属性", "ID", "基础", "成长", "永久加成", "本工具加成", "合计" }) lvAttrs.Columns.Add(col, col == "属性" ? 130 : 95);
-            lvAttrs.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvAttrs.SelectedItems.Count == 0) return;
-                int id = (int)lvAttrs.SelectedItems[0].Tag;
-                var b = GetAttrBreakdown(id);
-                if (b != null) numAttrMod.Value = (decimal)Math.Max(-99999, Math.Min(99999, Math.Round(b[3], 3)));
-                lblAttrHint.Text = PercentAttrs.Contains(id) ? "这是百分比属性：0.1 = 10%" : "";
-            };
-
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 232 };
-            var lblMod = new Label { Text = "选中属性的本工具加成：", Location = new Point(2, 14), AutoSize = true };
-            numAttrMod = new NumericUpDown { Location = new Point(160, 10), Width = 110, DecimalPlaces = 3, Increment = 1, Minimum = -99999, Maximum = 99999 };
-            var btnMod = new Button { Text = "写入加成", Location = new Point(280, 7), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnMod.Click += (s, e) => SetSelectedAttrModAndWrite();
-            var btnClear = new Button { Text = "清除全部本工具加成", Location = new Point(408, 7), Size = new Size(150, 30) };
-            btnClear.Click += (s, e) => ClearAllEditorAttrModsAndWrite();
-            lblAttrHint = new Label { Location = new Point(570, 14), AutoSize = true, ForeColor = Color.FromArgb(150, 90, 20) };
-
-            var lblEn = new Label { Text = "当前精力：", Location = new Point(2, 58), AutoSize = true };
-            numEnergy = new NumericUpDown { Location = new Point(160, 54), Width = 110, Minimum = 0, Maximum = 99999 };
-            var btnEn = new Button { Text = "写入精力", Location = new Point(280, 51), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnEn.Click += (s, e) => SetEnergyAndWrite();
-            lblEnergyInfo = new Label { Location = new Point(408, 58), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
-            bottom.Controls.AddRange(new Control[] { lblMod, numAttrMod, btnMod, btnClear, lblAttrHint, lblEn, numEnergy, btnEn, lblEnergyInfo });
-
-            // 主角修为：本层修为（cultivate_exp）和储备修为（cultivate_reserve_exp）。不改境界本身，突破仍在游戏里做
-            var lblCult = new Label { Text = "本层修为：", Location = new Point(2, 102), AutoSize = true };
-            numCultExp = new NumericUpDown { Location = new Point(160, 98), Width = 110, Minimum = 0, Maximum = 99999999 };
-            lblCultMax = new Label { Location = new Point(276, 102), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
-            var lblRes = new Label { Text = "储备修为：", Location = new Point(400, 102), AutoSize = true };
-            numCultReserve = new NumericUpDown { Location = new Point(470, 98), Width = 110, Minimum = 0, Maximum = 99999999 };
-            var btnCult = new Button { Text = "写入修为", Location = new Point(590, 95), Size = new Size(100, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnCult.Click += (s, e) => SetCultivationAndWrite();
-            var btnCultFull = new Button { Text = "本层填满", Location = new Point(696, 95), Size = new Size(90, 30) };
-            btnCultFull.Click += (s, e) => { if (cultLayerExp > 0) numCultExp.Value = Math.Min(numCultExp.Maximum, cultLayerExp); };
-            lblCultInfo = new Label { Location = new Point(2, 128), AutoSize = true, ForeColor = Color.FromArgb(150, 90, 20) };
-
-            // 魂幡：当前魂数（soul_banner.current_soul_count），上限按已学的魂幡道途节点算
-            var lblSoul = new Label { Text = "魂幡灵魂数：", Location = new Point(2, 156), AutoSize = true };
-            numSoul = new NumericUpDown { Location = new Point(160, 152), Width = 110, Minimum = 0, Maximum = 9999 };
-            var btnSoul = new Button { Text = "写入魂数", Location = new Point(280, 149), Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnSoul.Click += (s, e) => SetSoulCountAndWrite();
-            var btnSoulFull = new Button { Text = "填满", Location = new Point(408, 149), Size = new Size(70, 30) };
-            btnSoulFull.Click += (s, e) => { int cap = SoulBannerCap(); if (cap > 0) numSoul.Value = Math.Min(numSoul.Maximum, cap); };
-            lblSoulInfo = new Label { Location = new Point(486, 156), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
-            bottom.Controls.AddRange(new Control[] { lblCult, numCultExp, lblCultMax, lblRes, numCultReserve, btnCult, btnCultFull, lblCultInfo, lblSoul, numSoul, btnSoul, btnSoulFull, lblSoulInfo });
-
-            // 主角境界：只改 cultivate_layer_id，属性/寿元不动。游戏读档时只有层数为 0 的新档才会按层重算属性（GameWorldModel.AfterDeserialize）
-            var lblPLayer = new Label { Text = "主角境界：", Location = new Point(2, 200), AutoSize = true };
-            cmbPlayerLayer = new ComboBox { Location = new Point(160, 196), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 20 };
-            foreach (var li in MiscDatabase.Layers) cmbPlayerLayer.Items.Add(li);
-            var btnPLayer = new Button { Text = "只改境界（属性不变）", Location = new Point(370, 193), Size = new Size(170, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnPLayer.Click += (s, e) => SetPlayerLayerAndWrite();
-            lblPLayerInfo = new Label { Location = new Point(548, 200), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110) };
-            bottom.Controls.AddRange(new Control[] { lblPLayer, cmbPlayerLayer, btnPLayer, lblPLayerInfo });
-
-            pnl.Controls.Add(lvAttrs);
-            pnl.Controls.Add(bottom);
-            pnl.Controls.Add(top);
-            tab.Controls.Add(pnl);
-        }
 
         // ---------------- 主角修为 / 魂幡 ----------------
         private NumericUpDown numCultExp, numCultReserve, numSoul;
@@ -6260,7 +4785,7 @@ namespace WorldApartSaveEditor
             string next = "";
             var nl = li != null ? MiscDatabase.Layers.Where(x => x.Id > li.Id).OrderBy(x => x.Id).FirstOrDefault() : null;
             if (nl != null && nl.Realm != li.Realm && !nl.IsOpen) next = "下一个大境界【" + RealmNameOf(nl.Realm) + "】游戏还没开放，修为满了也突破不了。";
-            else if (nl != null && nl.Realm != li.Realm && blocked) next = "修为已满，要突破到【" + RealmNameOf(nl.Realm) + "】（突破不了的话，可以用下面的“只改境界”直接跳过）。";
+            else if (nl != null && nl.Realm != li.Realm && blocked) next = "修为已满，要突破到【" + RealmNameOf(nl.Realm) + "】（突破不了的话，可以用「只改境界」直接跳过）。";
             lblCultInfo.Text = c == null ? "" : string.Format("当前 {0}。只改修为数值，突破还在游戏里做。{1}",
                 li != null ? li.Name : "第 " + layer + " 层", next);
             if (cmbPlayerLayer != null)
@@ -6472,7 +4997,7 @@ namespace WorldApartSaveEditor
         }
 
         // ---------------- 声望 / 货币 / 迷雾 / 炼丹 ----------------
-        private ListView lvRep;
+        private SmartList lvRep;
         private NumericUpDown numRep;
         private ComboBox cmbPillLevel;
         private ComboBox cmbFurnace;
@@ -6480,7 +5005,6 @@ namespace WorldApartSaveEditor
         private Label lblFogInfo;
         private ComboBox cmbForgeLevel;
         private NumericUpDown numForgePoints;
-        private CheckedListBox clbForgeTalents;
         private Label lblForgeInfo;
 
         private MsgPackNode GetForgeNode()
@@ -6504,8 +5028,15 @@ namespace WorldApartSaveEditor
             var learned = new HashSet<long>();
             var ln = a.GetMapValue("alchemy_learned_talents");
             if (ln != null && ln.Kind == MsgPackKind.Array) foreach (var x in ln.ArrayItems) learned.Add(x.AsInt64(0));
-            for (int i = 0; i < clbForgeTalents.Items.Count; i++)
-                clbForgeTalents.SetItemChecked(i, learned.Contains(((ForgeTalentInfo)clbForgeTalents.Items[i]).Id));
+            lvForgeTalents.BeginUpdate();
+            lvForgeTalents.Items.Clear();
+            foreach (var ft in MiscDatabase.ForgeTalents)
+            {
+                var it = new ListViewItem(ft.Name) { Tag = ft, Checked = learned.Contains(ft.Id) };
+                it.SubItems.AddRange(new[] { ft.Desc, ft.ReqLevel.ToString(), ft.Cost.ToString() });
+                lvForgeTalents.Items.Add(it);
+            }
+            lvForgeTalents.EndUpdate();
             lblForgeInfo.Text = string.Format("当前：{0} 级（经验 {1}），天赋点 {2}，已学天赋 {3} 个。", lv, exp, pts, learned.Count);
         }
 
@@ -6516,8 +5047,7 @@ namespace WorldApartSaveEditor
             if (fl == null) return;
             long pts = (long)numForgePoints.Value;
             var learnedIds = new List<int>();
-            for (int i = 0; i < clbForgeTalents.Items.Count; i++)
-                if (clbForgeTalents.GetItemChecked(i)) learnedIds.Add(((ForgeTalentInfo)clbForgeTalents.Items[i]).Id);
+            foreach (ListViewItem it in lvForgeTalents.CheckedItems) learnedIds.Add(((ForgeTalentInfo)it.Tag).Id);
             ReloadIfDiskChanged();
             var a = GetForgeNode();
             if (a == null) { MessageBox.Show(this, "存档里没找到炼器数据。", "错误"); return; }
@@ -6553,82 +5083,6 @@ namespace WorldApartSaveEditor
         }
         private static readonly int[] CurrencyItemIds = { 50000, 50002, 50001 };
 
-        private void BuildRepTab(TabPage tab)
-        {
-            var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
-            Shown += (s, e) => { try { split.SplitterDistance = Math.Max(300, split.Width - 470); } catch { } };
-
-            var pnlL = split.Panel1; pnlL.Padding = new Padding(8);
-            var lblL = new Label { Text = "货币与声望（选中一行，在下面填新数值）", Dock = DockStyle.Top, Height = 24, Font = new Font(Font, FontStyle.Bold) };
-            lvRep = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            lvRep.Columns.Add("类别", 90); lvRep.Columns.Add("名称", 150); lvRep.Columns.Add("当前值", 120); lvRep.Columns.Add("范围", 160);
-            lvRep.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvRep.SelectedItems.Count == 0) return;
-                var tag = (object[])lvRep.SelectedItems[0].Tag;
-                long min = (long)tag[2], max = (long)tag[3], cur = (long)tag[4];
-                numRep.Minimum = min; numRep.Maximum = max;
-                numRep.Value = Math.Max(min, Math.Min(max, cur));
-            };
-            var bot = new Panel { Dock = DockStyle.Bottom, Height = 46 };
-            var lblN = new Label { Text = "新数值：", Location = new Point(2, 16), AutoSize = true };
-            numRep = new NumericUpDown { Location = new Point(64, 12), Width = 130, Minimum = -999999999, Maximum = 999999999, ThousandsSeparator = true };
-            var btnRep = new Button { Text = "写入", Location = new Point(204, 9), Size = new Size(100, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnRep.Click += (s, e) => SetSelectedRepAndWrite();
-            bot.Controls.AddRange(new Control[] { lblN, numRep, btnRep });
-            pnlL.Controls.Add(lvRep); pnlL.Controls.Add(bot); pnlL.Controls.Add(lblL);
-
-            var pnlR = split.Panel2; pnlR.Padding = new Padding(8);
-            var grpFog = new GroupBox { Text = "🗺 地图迷雾", Location = new Point(8, 8), Size = new Size(440, 100) };
-            lblFogInfo = new Label { Location = new Point(14, 26), Size = new Size(410, 22) };
-            var btnFog = new Button { Text = "地图迷雾全开", Location = new Point(14, 54), Size = new Size(160, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnFog.Click += (s, e) => RevealFogAndWrite();
-            grpFog.Controls.AddRange(new Control[] { lblFogInfo, btnFog });
-
-            var grpPill = new GroupBox { Text = "⚗ 炼丹等级 && 丹炉", Location = new Point(8, 118), Size = new Size(440, 190) };
-            var l1 = new Label { Text = "炼丹等级：", Location = new Point(14, 30), AutoSize = true };
-            cmbPillLevel = new ComboBox { Location = new Point(90, 26), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
-            foreach (var pl in MiscDatabase.PillLevels) cmbPillLevel.Items.Add(pl);
-            var l2 = new Label { Text = "已解锁丹炉：", Location = new Point(14, 64), AutoSize = true };
-            cmbFurnace = new ComboBox { Location = new Point(90, 60), Width = 220, DropDownStyle = ComboBoxStyle.DropDownList };
-            foreach (var f in MiscDatabase.Furnaces) cmbFurnace.Items.Add(f);
-            var btnPill = new Button { Text = "写入炼丹等级和丹炉", Location = new Point(14, 96), Size = new Size(190, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnPill.Click += (s, e) => SetPillLevelAndWrite();
-            lblPillInfo = new Label { Location = new Point(14, 132), Size = new Size(415, 52), ForeColor = Color.FromArgb(45, 75, 110) };
-            grpPill.Controls.AddRange(new Control[] { l1, cmbPillLevel, l2, cmbFurnace, btnPill, lblPillInfo });
-
-            // 炼器等级 / 天赋点 / 炼器天赋
-            var grpForge = new GroupBox { Text = "⚒ 炼器等级 && 炼器天赋", Location = new Point(8, 318), Size = new Size(440, 330) };
-            var lf1 = new Label { Text = "炼器等级：", Location = new Point(14, 30), AutoSize = true };
-            cmbForgeLevel = new ComboBox { Location = new Point(90, 26), Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
-            foreach (var fl in MiscDatabase.ForgeLevels) cmbForgeLevel.Items.Add(fl);
-            var lf2 = new Label { Text = "天赋点：", Location = new Point(284, 30), AutoSize = true };
-            numForgePoints = new NumericUpDown { Location = new Point(340, 26), Width = 80, Minimum = 0, Maximum = 99999 };
-            var lf3 = new Label { Text = "已学炼器天赋（打勾 = 已学）：", Location = new Point(14, 62), AutoSize = true };
-            clbForgeTalents = new CheckedListBox { Location = new Point(14, 82), Size = new Size(412, 180), CheckOnClick = true, HorizontalScrollbar = true };
-            foreach (var ft in MiscDatabase.ForgeTalents) clbForgeTalents.Items.Add(ft);
-            var btnForge = new Button { Text = "写入炼器等级、天赋点和天赋", Location = new Point(14, 270), Size = new Size(230, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnForge.Click += (s, e) => SetForgeAndWrite();
-            var btnForgeAll = new Button { Text = "全部勾上", Location = new Point(252, 270), Size = new Size(90, 30) };
-            btnForgeAll.Click += (s, e) => { for (int i = 0; i < clbForgeTalents.Items.Count; i++) clbForgeTalents.SetItemChecked(i, true); };
-            lblForgeInfo = new Label { Location = new Point(14, 304), Size = new Size(415, 22), ForeColor = Color.FromArgb(45, 75, 110) };
-            grpForge.Controls.AddRange(new Control[] { lf1, cmbForgeLevel, lf2, numForgePoints, lf3, clbForgeTalents, btnForge, btnForgeAll, lblForgeInfo });
-            // 炼丹 / 炼器搬到单独的【炼丹 / 炼器】页
-            pillGroupForMove = grpPill;
-            forgeGroupForMove = grpForge;
-            pnlR.AutoScroll = true;
-
-            var lblNote = new Label
-            {
-                Location = new Point(8, 116), Size = new Size(440, 24), ForeColor = Color.FromArgb(120, 90, 40),
-                Text = "炼丹等级、丹炉、炼丹天赋、丹方图鉴和炼器，在左侧【炼丹 / 炼器】页。"
-            };
-            pnlR.Controls.AddRange(new Control[] { grpFog, lblNote, BuildDifficultyGroup(), BuildAvatarGroup() });
-            tab.Controls.Add(split);
-        }
-
-        private GroupBox pillGroupForMove;
-        private GroupBox forgeGroupForMove;
 
         private long GetBagItemTotal(int itemId)
         {
@@ -6649,7 +5103,6 @@ namespace WorldApartSaveEditor
         private void RefreshRepTab()
         {
             if (lvRep == null) return;
-            int keepIdx = lvRep.SelectedIndices.Count > 0 ? lvRep.SelectedIndices[0] : -1;
             lvRep.BeginUpdate();
             lvRep.Items.Clear();
             Action<string, string, string, long, long, long, int> add = (cat, name, key, min, max, cur, id) =>
@@ -6677,7 +5130,6 @@ namespace WorldApartSaveEditor
                 add("宗门声望", s.Value, "sect", -999999, 999999, v != null ? v.AsInt64(0) : 0, s.Key);
             }
             lvRep.EndUpdate();
-            if (keepIdx >= 0 && keepIdx < lvRep.Items.Count) lvRep.Items[keepIdx].Selected = true;
 
             // 迷雾
             var pm = GetPlayerModelNode();
@@ -6863,54 +5315,13 @@ namespace WorldApartSaveEditor
         }
 
         // ---------------- 功法 / 心法 直接学会 ----------------
-        private ListView lvLearn;
-
-        private void BuildLearnTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-            var top = new Label
-            {
-                Dock = DockStyle.Top, Height = 40, ForeColor = Color.FromArgb(45, 75, 110),
-                Text = "列出所有有秘籍的功法和心法（可按住 Ctrl / Shift 多选）。学心法时会和游戏一样：同时学会它的初始功法，并建好它的技能槽。\r\n比较稳妥的做法仍是在【背包物品】里加秘籍、进游戏使用。"
-            };
-            lvLearn = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
-            foreach (var col in new[] { "名称", "类型", "阶", "ID", "状态" }) lvLearn.Columns.Add(col, col == "名称" ? 160 : 80);
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46 };
-            var btnLearn = new Button { Text = "学会选中的", Location = new Point(2, 8), Size = new Size(140, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnLearn.Click += (s, e) => LearnAndWrite(false);
-            var btnAll = new Button { Text = "学会全部未学的", Location = new Point(150, 8), Size = new Size(140, 30) };
-            btnAll.Click += (s, e) => LearnAndWrite(true);
-            bottom.Controls.AddRange(new Control[] { btnLearn, btnAll });
-
-            // 辅助功法：同道的共鸣技能（没有秘籍，游戏里靠和同道共鸣获得）
-            var grpSup = new GroupBox { Text = "辅助功法（同道共鸣技能，没有秘籍）", Dock = DockStyle.Bottom, Height = 300, Padding = new Padding(8) };
-            lvSupport = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
-            foreach (var col in new[] { "辅助功法", "阶", "五行", "同道", "同道境界", "状态", "共鸣境界" }) lvSupport.Columns.Add(col, col == "辅助功法" ? 110 : col == "共鸣境界" || col == "同道境界" || col == "阶" ? 100 : 60);
-            lvSupport.SelectedIndexChanged += (s, e) => ShowSupportDesc();
-            txtSupportDesc = new TextBox { Dock = DockStyle.Right, Width = 380, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.FromArgb(252, 251, 246) };
-            var supBtns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(0, 6, 0, 0) };
-            var btnSupLearn = new Button { Text = "学会选中的", Size = new Size(110, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnSupLearn.Click += (s, e) => LearnSupportAndWrite(false);
-            var btnSupAll = new Button { Text = "学会全部", Size = new Size(90, 30) };
-            btnSupAll.Click += (s, e) => LearnSupportAndWrite(true);
-            var lblRes = new Label { Text = "　选中的共鸣境界改为：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) };
-            cmbSupportRealm = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-            cmbSupportRealm.Items.AddRange(new object[] { "跟同道境界一致", "炼气（无共鸣加成）", "筑基", "结丹" });
-            cmbSupportRealm.SelectedIndex = 0;
-            var btnSupRealm = new Button { Text = "写入共鸣境界", Size = new Size(120, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnSupRealm.Click += (s, e) => SetSupportRealmAndWrite();
-            supBtns.Controls.AddRange(new Control[] { btnSupLearn, btnSupAll, lblRes, cmbSupportRealm, btnSupRealm });
-            grpSup.Controls.Add(lvSupport); grpSup.Controls.Add(txtSupportDesc); grpSup.Controls.Add(supBtns);
-
-            pnl.Controls.Add(lvLearn); pnl.Controls.Add(bottom); pnl.Controls.Add(grpSup); pnl.Controls.Add(top);
-            tab.Controls.Add(pnl);
-        }
+        private SmartList lvLearn;
 
         // ---------------- 辅助功法 / 共鸣 ----------------
         //   combat.learned_support_skills  {技能id: 1}
         //   combat.resonance_skill_realms  {技能id: 共鸣境界}：等于对应同道的大境界（2 筑基解锁筑基共鸣，3 结丹再解锁结丹共鸣）
         //   combat.ever_obtained_resonance_skill = true
-        private ListView lvSupport;
+        private SmartList lvSupport;
         private TextBox txtSupportDesc;
         private ComboBox cmbSupportRealm;
         private const int MaxResonanceRealm = 3;   // 共鸣加成只有筑基、结丹两段
@@ -6945,7 +5356,7 @@ namespace WorldApartSaveEditor
                 // 存档里没有这一门的记录时，游戏按同道当前的境界算（用户在游戏里核对过：桐雪剑意没记录，游戏显示筑基期）
                 int autoRealm = Math.Max(1, Math.Min(MaxResonanceRealm, npcRealm));
                 it.SubItems.Add(!has ? "" : rn == null ? (npcRealm > 0 ? RealmNameOf(autoRealm) + "·自动" : "按同道境界") : RealmNameOf(rn.AsInt32(0)));
-                if (!has) it.ForeColor = Color.Gray;
+                if (!has) it.ForeColor = Ui.Sub;
                 else if (rn != null && rn.AsInt32(0) < Math.Min(MaxResonanceRealm, npcRealm)) it.BackColor = Color.FromArgb(255, 243, 220);
                 if (sk.Tier > playerRealm && playerRealm > 0) it.SubItems[1].Text += "（高于你）";
                 if (keep.Contains(sk.Id)) it.Selected = true;
@@ -7071,7 +5482,7 @@ namespace WorldApartSaveEditor
                 bool has = lp.Contains(p.Id);
                 var lvi = new ListViewItem(p.Name) { Tag = "p:" + p.Id };
                 lvi.SubItems.Add("心法"); lvi.SubItems.Add(p.Tier.ToString()); lvi.SubItems.Add(p.Id.ToString()); lvi.SubItems.Add(has ? "已学" : "未学");
-                if (has) lvi.ForeColor = Color.Gray;
+                if (has) lvi.ForeColor = Ui.Sub;
                 lvLearn.Items.Add(lvi);
             }
             foreach (var s in MiscDatabase.Skills.Values.Where(x => x.BookItemId > 0).OrderBy(x => x.Tier).ThenBy(x => x.Id))
@@ -7079,7 +5490,7 @@ namespace WorldApartSaveEditor
                 bool has = ls.Contains(s.Id);
                 var lvi = new ListViewItem(s.Name) { Tag = "s:" + s.Id };
                 lvi.SubItems.Add("功法"); lvi.SubItems.Add(s.Tier.ToString()); lvi.SubItems.Add(s.Id.ToString()); lvi.SubItems.Add(has ? "已学" : "未学");
-                if (has) lvi.ForeColor = Color.Gray;
+                if (has) lvi.ForeColor = Ui.Sub;
                 lvLearn.Items.Add(lvi);
             }
             lvLearn.EndUpdate();
@@ -7259,7 +5670,7 @@ namespace WorldApartSaveEditor
             bool dead = ws == NpcWorldStatusDead;
             btnReviveNpc.Enabled = dead;
             chkReviveLifespan.Enabled = dead;
-            if (ws < 0) { lblNpcAlive.Text = "不在当前存档"; lblNpcAlive.ForeColor = Color.Gray; return; }
+            if (ws < 0) { lblNpcAlive.Text = "不在当前存档"; lblNpcAlive.ForeColor = Ui.Sub; return; }
             if (ws == NpcWorldStatusAlive) { lblNpcAlive.Text = "✔ 存活"; lblNpcAlive.ForeColor = Color.FromArgb(20, 110, 50); return; }
             if (dead)
             {
@@ -7269,7 +5680,7 @@ namespace WorldApartSaveEditor
                 return;
             }
             lblNpcAlive.Text = ws == 1 ? "尚未现世（所在地区还没开放）" : "未知状态 " + ws;
-            lblNpcAlive.ForeColor = Color.Gray;
+            lblNpcAlive.ForeColor = Ui.Sub;
         }
 
         private void ReviveSelectedNpcAndWrite()
@@ -7291,7 +5702,7 @@ namespace WorldApartSaveEditor
             var restorable = types.Where(t => t != 1 || CanBond(nid)).ToList();   // 不能结缘的角色不恢复道侣
             if (restorable.Count > 0) plan.Add("恢复生前关系：" + string.Join("、", restorable.Select(NpcRelationTypeName)));
             if (addLife) plan.Add("寿元加成 +100（如果是老死的，不加寿元的话读档后可能很快又老死）");
-            if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果他的境界被清零了，可以在上方【境界 / 寿元】里改回来。",
+            if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果境界被清零了，可以在「境界与寿元」里改回来。",
                     name, string.Join("\n• ", plan)), "复活 NPC", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             // 1. 状态改回存活
@@ -7435,7 +5846,7 @@ namespace WorldApartSaveEditor
         {
             if (lblNpcGrowth == null) return;
             btnFixNpcGrowth.Enabled = false;
-            lblNpcGrowth.ForeColor = Color.Gray;
+            lblNpcGrowth.ForeColor = Ui.Sub;
             MsgPackNode npc;
             if (!saveNpcMap.TryGetValue(npcId, out npc)) { lblNpcGrowth.Text = "不在当前存档"; return; }
             int ws = GetNpcWorldStatus(npcId);
@@ -7661,76 +6072,13 @@ namespace WorldApartSaveEditor
         //   能不能结缘 / 入住严格按游戏的名单（can_be_dao_companion / tbnpcbedroom），不提供「仍要继续」：
         //   游戏 12-27 更新起，外观未成年的角色不能入住小重天，编辑器不能成为绕过它的办法。
         // =========================================================================
-        private TabControl mainTabs;
-        private TabPage npcTabPage;
-        private ListView lvCompanions;
+        private SmartList lvCompanions;
         private ComboBox cmbRelFilter;
         private NumericUpDown numCompIntimacy;
         private Label lblCompSummary;
         private ComboBox cmbHouseRoom;
         private static readonly string[] HouseRoomNames = { "隐月楼", "映雪阁", "听雨楼", "栖霞院", "采薇居" };
         private const string BondVideoFilter = "有专属结缘动画的女角色";
-
-        private Button MkBtn(string text, int x, int y, int w, bool primary = false)
-        {
-            var b = new Button { Text = text, Location = new Point(x, y), Size = new Size(w, 30) };
-            if (primary) { b.BackColor = ThemeGreen; b.ForeColor = Color.White; b.FlatStyle = FlatStyle.Flat; }
-            return b;
-        }
-
-        private void BuildCompanionTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-            var top = new Panel { Dock = DockStyle.Top, Height = 36 };
-            var lblF = new Label { Text = "显示：", Location = new Point(2, 9), AutoSize = true };
-            cmbRelFilter = new ComboBox { Location = new Point(48, 5), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRelFilter.Items.AddRange(new object[] { "同道", "道侣（结缘）", "洞府住客", "师徒", "好友", "全部有关系的人", "可结同道的人（好感≥100）", BondVideoFilter });
-            cmbRelFilter.SelectedIndex = 0;
-            cmbRelFilter.SelectedIndexChanged += (s, e) => RefreshCompanionList();
-            lblCompSummary = new Label { Location = new Point(262, 9), AutoSize = true, ForeColor = Color.FromArgb(45, 75, 110), Font = new Font(Font, FontStyle.Bold) };
-            top.Controls.AddRange(new Control[] { lblF, cmbRelFilter, lblCompSummary });
-
-            lvCompanions = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "姓名", w = 80 }, new { t = "称号", w = 100 }, new { t = "关系", w = 230 }, new { t = "好感", w = 50 }, new { t = "境界", w = 105 }, new { t = "结缘动画", w = 200 }, new { t = "位置（去哪找她）", w = 230 }, new { t = "当前天赋（✔=已解锁）", w = 360 }, new { t = "ID", w = 70 } })
-                lvCompanions.Columns.Add(c.t, c.w);
-            lvCompanions.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvCompanions.SelectedItems.Count == 0) return;
-                numCompIntimacy.Value = Math.Max(numCompIntimacy.Minimum, Math.Min(numCompIntimacy.Maximum, GetNpcSaveIntimacy((int)lvCompanions.SelectedItems[0].Tag)));
-            };
-            lvCompanions.DoubleClick += (s, e) => JumpToNpcEditor();
-
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 150 };
-            // 第一行：好感 / 编辑
-            var lblI = new Label { Text = "好感度：", Location = new Point(2, 12), AutoSize = true };
-            numCompIntimacy = new NumericUpDown { Location = new Point(60, 8), Width = 80, Minimum = -9999, Maximum = MaxIntimacy };
-            var b1 = MkBtn("写入好感", 148, 5, 90, true); b1.Click += (s, e) => SetCompanionIntimacyAndWrite();
-            var b2 = MkBtn("满好感(500)", 244, 5, 100); b2.Click += (s, e) => numCompIntimacy.Value = MaxIntimacy;
-            var b3 = MkBtn("去编辑天赋 / 境界（也可双击）", 352, 5, 230, true); b3.BackColor = Color.FromArgb(35, 95, 165); b3.Click += (s, e) => JumpToNpcEditor();
-            // 第二行：同道 / 道侣
-            var lblR = new Label { Text = "关系：", Location = new Point(2, 50), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
-            var b4 = MkBtn("结为同道", 60, 43, 90); b4.Click += (s, e) => SetDaoAllyAndWrite(true);
-            var b5 = MkBtn("解除同道", 156, 43, 90); b5.Click += (s, e) => SetDaoAllyAndWrite(false);
-            var b6 = MkBtn("结缘（加为道侣）", 264, 43, 130); b6.Click += (s, e) => SetDaoCompanionAndWrite(true);
-            var b7 = MkBtn("解除结缘", 400, 43, 90); b7.Click += (s, e) => SetDaoCompanionAndWrite(false);
-            var b8 = MkBtn("设为主道侣", 496, 43, 100); b8.Click += (s, e) => SetMainCompanionAndWrite();
-            // 第三行：洞府
-            var lblH = new Label { Text = "洞府：", Location = new Point(2, 88), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
-            cmbHouseRoom = new ComboBox { Location = new Point(60, 84), Width = 210, DropDownStyle = ComboBoxStyle.DropDownList };
-            var b9 = MkBtn("入住这个房间", 278, 81, 110); b9.Click += (s, e) => SetHousingAndWrite(true);
-            var b10 = MkBtn("请离洞府", 394, 81, 90); b10.Click += (s, e) => SetHousingAndWrite(false);
-            // 第四行：批量
-            var lblB = new Label { Text = "批量：", Location = new Point(2, 126), AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
-            var b11 = MkBtn("当前列表全部满好感", 60, 119, 160); b11.Click += (s, e) => BatchAndWrite(true, false);
-            var b12 = MkBtn("当前列表全部天赋槽解锁", 226, 119, 180); b12.Click += (s, e) => BatchAndWrite(false, true);
-            var lblBn = new Label { Text = "（只作用于上面列表里显示的人；解锁只改\"是否解锁\"，不换天赋）", Location = new Point(414, 126), AutoSize = true, ForeColor = Color.FromArgb(120, 90, 40) };
-            bottom.Controls.AddRange(new Control[] { lblI, numCompIntimacy, b1, b2, b3, lblR, b4, b5, b6, b7, b8, lblH, cmbHouseRoom, b9, b10, lblB, b11, b12, lblBn });
-
-            pnl.Controls.Add(lvCompanions);
-            pnl.Controls.Add(bottom);
-            pnl.Controls.Add(top);
-            tab.Controls.Add(pnl);
-        }
 
         private MsgPackNode GetRelationNode()
         {
@@ -7885,10 +6233,9 @@ namespace WorldApartSaveEditor
                 lvi.SubItems.Add(GetNpcLocationText(nid, bv != null ? bv.InitSpaceId : 0));
                 lvi.SubItems.Add(GetNpcSaveTalentsSummary(nid));
                 lvi.SubItems.Add(nid.ToString());
-                if (allies.Contains(id)) lvi.Font = new Font(lvCompanions.Font, FontStyle.Bold);
                 if (filter == BondVideoFilter)
                 {
-                    if (!inSave) lvi.ForeColor = Color.Gray;
+                    if (!inSave) lvi.ForeColor = Ui.Sub;
                     else if (spouses.Contains(id) || id == main) lvi.ForeColor = Color.FromArgb(180, 60, 110);
                     else if (GetNpcWorldStatus(nid) == NpcWorldStatusDead) lvi.ForeColor = Color.FromArgb(170, 40, 40);
                     else if (GetNpcSaveIntimacy(nid) >= MaxIntimacy) lvi.ForeColor = Color.FromArgb(30, 130, 60);
@@ -7896,6 +6243,7 @@ namespace WorldApartSaveEditor
                 lvCompanions.Items.Add(lvi);
                 if (nid == keep) lvi.Selected = true;
             }
+            lvCompanions.Columns[5].Width = filter == BondVideoFilter ? 170 : 0;
             lvCompanions.EndUpdate();
 
             // 洞府房间下拉框
@@ -7922,7 +6270,7 @@ namespace WorldApartSaveEditor
                 int ready = bl.Count(id => saveNpcMap.ContainsKey((int)id) && !(spouses.Contains(id) || id == main) && GetNpcSaveIntimacy((int)id) >= MaxIntimacy);
                 int unmet = bl.Count(id => !saveNpcMap.ContainsKey((int)id));
                 int dead = bl.Count(id => !(spouses.Contains(id) || id == main) && GetNpcWorldStatus((int)id) == NpcWorldStatusDead);
-                lblCompSummary.Text = string.Format("共 {0} 人｜已结缘 {1}（粉）｜好感满、可去结缘 {2}（绿）｜已死亡 {5}（红，先到 NPC 页复活）｜没遇到 {3}（灰）｜好感写到 {4} 后按「位置」去找她结缘",
+                lblCompSummary.Text = string.Format("共 {0} 人｜已结缘 {1}（粉）｜好感满、可去结缘 {2}（绿）｜已死亡 {5}（红，先到【NPC 编辑】复活）｜没遇到 {3}（灰）｜好感写到 {4} 后按「位置」去找她结缘",
                     bl.Count, done, ready, unmet, MaxIntimacy, dead);
             }
         }
@@ -8143,10 +6491,9 @@ namespace WorldApartSaveEditor
 
         private void JumpToNpcById(int nid)
         {
-            mainTabs.SelectedTab = npcTabPage;
-            txtSearchNpc.Text = "";
-            chkOnlyCompanion.Checked = false;
-            chkOnlyInSave.Checked = true;
+            Go(npcTabPage, 0);
+            barNpc.ClearAll();
+            if (!saveNpcMap.ContainsKey(nid)) chkOnlyInSave.Checked = false;
             RefreshNpcListView();
             foreach (ListViewItem it in lvNpcs.Items)
             {
@@ -8166,7 +6513,7 @@ namespace WorldApartSaveEditor
         // =========================================================================
         private ComboBox cmbRecipeFilter;
         private Label lblRecipeSummary;
-        private ListView lvRecipes;
+        private SmartList lvRecipes;
         private Label lblRecipeSel;
         // 药效槽：游戏规定一个丹方最多 4 条药效（tbconstants.alchemy ALCHEMY_MAX_EFFECTS），同一个药效可以重复出现
         private const int MaxPillEffects = 4;
@@ -8175,130 +6522,11 @@ namespace WorldApartSaveEditor
         private Label lblPillEffectNote;
         private ComboBox cmbRecipeGrade;
         private Button btnRecipeWrite;
-        private ListView lvPillTalents;
+        private SmartList lvPillTalents;
         private NumericUpDown numPillTalentRank;
-        private ListView lvPillUse;
+        private SmartList lvPillUse;
         // 丹药品级（存档 grade / best_grade）：1 玄阶、2 地阶、3 天阶、4 神阶（天阶属性 ×1.25，游戏代码 PillGrade.God = 4）
         private static readonly string[] GradeNames = { "", "玄阶", "地阶", "天阶", "神阶" };
-
-        private void BuildAlchemyTab(TabPage tab)
-        {
-            var sub = new TabControl { Dock = DockStyle.Fill };
-            var tRecipe = new TabPage("📜 丹方图鉴（查漏补缺）");
-            var tPill = new TabPage("⚗ 炼丹等级 / 丹炉 / 天赋 / 服用次数");
-            var tForge = new TabPage("⚒ 炼器");
-            sub.TabPages.AddRange(new[] { tRecipe, tPill, tForge });
-
-            // ---------- 丹方图鉴 ----------
-            var top = new Panel { Dock = DockStyle.Top, Height = 34 };
-            var lf = new Label { Text = "显示：", Location = new Point(4, 9), AutoSize = true };
-            cmbRecipeFilter = new ComboBox { Location = new Point(48, 5), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRecipeFilter.Items.AddRange(new object[] { "全部已开放丹方", "只看炼丹秘境的丹方", "未收录（全部）", "未收录 · 炼丹秘境能找到", "未收录 · 其他途径（奇遇等）", "已收录", "游戏未开放" });
-            cmbRecipeFilter.SelectedIndex = 0;
-            cmbRecipeFilter.SelectedIndexChanged += (s, e) => RefreshRecipeList();
-            lblRecipeSummary = new Label { Location = new Point(262, 9), AutoSize = true, Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(45, 75, 110) };
-            top.Controls.AddRange(new Control[] { lf, cmbRecipeFilter, lblRecipeSummary });
-
-            lvRecipes = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "丹方", w = 100 }, new { t = "阶", w = 35 }, new { t = "五行", w = 45 }, new { t = "类别", w = 50 }, new { t = "来源", w = 90 }, new { t = "状态", w = 140 }, new { t = "最佳品级", w = 65 }, new { t = "药效词条", w = 160 }, new { t = "获取方向", w = 500 } })
-                lvRecipes.Columns.Add(c.t, c.w);
-            lvRecipes.SelectedIndexChanged += (s, e) => { if (lvRecipes.SelectedItems.Count > 0) SelectRecipe((int)lvRecipes.SelectedItems[0].Tag); };
-
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 210 };
-            lblRecipeSel = new Label { Location = new Point(4, 6), Size = new Size(1100, 22), Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(25, 65, 120), Text = "选一个丹方，可以修改它的药效词条和最佳品级；没收录的丹方可以补录进图鉴。" };
-            var le = new Label { Text = "药效词条（最多 " + MaxPillEffects + " 条，同一个药效可以重复选）：", Location = new Point(4, 32), AutoSize = true };
-            cmbPillEffectSlots = new ComboBox[MaxPillEffects];
-            var slotCtls = new List<Control>();
-            for (int si = 0; si < MaxPillEffects; si++)
-            {
-                slotCtls.Add(new Label { Text = "药效 " + (si + 1) + "：", Location = new Point(4, 58 + si * 30), AutoSize = true });
-                var cb = new ComboBox { Location = new Point(62, 54 + si * 30), Width = 520, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 21 };
-                cb.Items.Add(PillSlotEmpty);
-                foreach (var ef in PillDatabase.Effects) cb.Items.Add(ef);
-                cb.SelectedIndex = 0;
-                cmbPillEffectSlots[si] = cb;
-                slotCtls.Add(cb);
-            }
-            var btnSlotClear = new Button { Text = "清空药效", Location = new Point(530, 26), Size = new Size(90, 26) };
-            btnSlotClear.Click += (s, e) => { foreach (var cb in cmbPillEffectSlots) cb.SelectedIndex = 0; };
-            slotCtls.Add(btnSlotClear);
-            lblPillEffectNote = new Label { Location = new Point(4, 176), Size = new Size(620, 30), ForeColor = Color.FromArgb(170, 60, 30) };
-            slotCtls.Add(lblPillEffectNote);
-            var lg = new Label { Text = "最佳品级：", Location = new Point(640, 56), AutoSize = true };
-            cmbRecipeGrade = new ComboBox { Location = new Point(712, 52), Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbRecipeGrade.Items.AddRange(new object[] { "玄阶", "地阶", "天阶", "神阶" });
-            btnRecipeWrite = new Button { Text = "写入", Location = new Point(640, 90), Size = new Size(240, 34), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold) };
-            btnRecipeWrite.Click += (s, e) => WriteRecipeEntry();
-            var lnote = new Label
-            {
-                Location = new Point(640, 132), Size = new Size(460, 70), ForeColor = Color.FromArgb(120, 90, 40),
-                Text = "只改药效词条和最佳品级；药材记录、丹毒、炼制次数保持原样（要靠自己去炼）。\r\n补录的丹方：炼制次数记 1、丹毒 0、没有药材记录。"
-            };
-            bottom.Controls.AddRange(new Control[] { lblRecipeSel, le, lg, cmbRecipeGrade, btnRecipeWrite, lnote });
-            bottom.Controls.AddRange(slotCtls.ToArray());
-
-            tRecipe.Padding = new Padding(6);
-            tRecipe.Controls.Add(lvRecipes);
-            tRecipe.Controls.Add(bottom);
-            tRecipe.Controls.Add(top);
-
-            // ---------- 炼丹 ----------
-            var pnlPill = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
-            if (pillGroupForMove != null)
-            {
-                pillGroupForMove.Location = new Point(8, 8);
-                pnlPill.Controls.Add(pillGroupForMove);
-            }
-            var grpT = new GroupBox { Text = "炼丹天赋", Location = new Point(460, 8), Size = new Size(700, 250) };
-            lvPillTalents = new ListView { Location = new Point(10, 22), Size = new Size(680, 180), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            foreach (var c in new[] { new { t = "天赋", w = 90 }, new { t = "阶段", w = 75 }, new { t = "效果", w = 250 }, new { t = "当前等级", w = 70 }, new { t = "最高", w = 45 }, new { t = "满级效果", w = 70 }, new { t = "满级需炼丹等级", w = 70 } })
-                lvPillTalents.Columns.Add(c.t, c.w);
-            lvPillTalents.SelectedIndexChanged += (s, e) =>
-            {
-                if (lvPillTalents.SelectedItems.Count == 0) return;
-                var t = (PillTalentInfo)lvPillTalents.SelectedItems[0].Tag;
-                numPillTalentRank.Maximum = t.Levels.Count;
-                int cur; int.TryParse(lvPillTalents.SelectedItems[0].SubItems[3].Text, out cur);
-                numPillTalentRank.Value = Math.Max(0, Math.Min(t.Levels.Count, cur));
-            };
-            var lr = new Label { Text = "选中天赋的等级：", Location = new Point(10, 214), AutoSize = true };
-            numPillTalentRank = new NumericUpDown { Location = new Point(120, 210), Width = 60, Minimum = 0, Maximum = 5 };
-            var btnRank = new Button { Text = "写入", Location = new Point(190, 207), Size = new Size(90, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnRank.Click += (s, e) => SetPillTalentAndWrite(false);
-            var btnRankAll = new Button { Text = "全部天赋满级", Location = new Point(290, 207), Size = new Size(120, 30) };
-            btnRankAll.Click += (s, e) => SetPillTalentAndWrite(true);
-            grpT.Controls.AddRange(new Control[] { lvPillTalents, lr, numPillTalentRank, btnRank, btnRankAll });
-
-            var grpU = new GroupBox { Text = "丹药服用次数（属性丹、突破丹有服用上限，重置后可以继续吃）", Location = new Point(460, 268), Size = new Size(700, 368) };
-            lvPillUse = new ListView { Location = new Point(10, 22), Size = new Size(680, 180), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
-            foreach (var c in new[] { new { t = "丹药", w = 110 }, new { t = "类别", w = 50 }, new { t = "已服用", w = 60 }, new { t = "上限", w = 50 }, new { t = "已加属性", w = 150 }, new { t = "说明", w = 250 }, new { t = "物品ID", w = 70 } })
-                lvPillUse.Columns.Add(c.t, c.w);
-            var btnUse1 = new Button { Text = "只重置次数（可多选）", Location = new Point(10, 207), Size = new Size(190, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnUse1.Click += (s, e) => ResetPillUseAndWrite(false);
-            var btnUseAll = new Button { Text = "全部只重置", Location = new Point(210, 207), Size = new Size(100, 30) };
-            btnUseAll.Click += (s, e) => ResetPillUseAndWrite(true);
-            lblPillUseInfo = new Label { Location = new Point(320, 212), Size = new Size(370, 24), ForeColor = Color.FromArgb(45, 75, 110) };
-            btnPurge1 = new Button { Text = "当作没吃过：选中的属性丹", Location = new Point(10, 243), Size = new Size(190, 30), BackColor = Color.FromArgb(170, 70, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnPurge1.Click += (s, e) => PurgeAttributePillsAndWrite(false);
-            btnPurgeAll = new Button { Text = "当作没吃过：全部属性丹", Location = new Point(210, 243), Size = new Size(170, 30) };
-            btnPurgeAll.Click += (s, e) => PurgeAttributePillsAndWrite(true);
-            var lblPurge = new Label { Text = "次数清零，并扣掉这些丹加的永久属性", Location = new Point(388, 250), AutoSize = true, ForeColor = Color.Gray };
-            lblPermAttr = new Label { Location = new Point(10, 282), Size = new Size(680, 80), ForeColor = Color.FromArgb(45, 75, 110) };
-            grpU.Controls.AddRange(new Control[] { lvPillUse, btnUse1, btnUseAll, lblPillUseInfo, btnPurge1, btnPurgeAll, lblPurge, lblPermAttr });
-            pnlPill.Controls.AddRange(new Control[] { grpT, grpU, BuildSpecialPillGroup() });
-            tPill.Controls.Add(pnlPill);
-
-            // ---------- 炼器 ----------
-            var pnlForge = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
-            if (forgeGroupForMove != null)
-            {
-                forgeGroupForMove.Location = new Point(8, 8);
-                pnlForge.Controls.Add(forgeGroupForMove);
-            }
-            tForge.Controls.Add(pnlForge);
-
-            tab.Controls.Add(sub);
-        }
 
         private MsgPackNode GetRecipeManualMap(bool create)
         {
@@ -8378,7 +6606,7 @@ namespace WorldApartSaveEditor
                 lvi.SubItems.Add(has && grade > 0 && grade < GradeNames.Length ? GradeNames[grade] : "—");
                 lvi.SubItems.Add(has ? EffectNames(e) : "");
                 lvi.SubItems.Add(r.Hint);
-                if (!r.Enabled) lvi.ForeColor = Color.Gray;
+                if (!r.Enabled) lvi.ForeColor = Ui.Sub;
                 else if (!has) lvi.ForeColor = Color.FromArgb(180, 70, 20);
                 lvRecipes.Items.Add(lvi);
                 if (r.Id == keep) lvi.Selected = true;
@@ -8476,7 +6704,6 @@ namespace WorldApartSaveEditor
         private void RefreshPillTalents()
         {
             if (lvPillTalents == null) return;
-            int keep = lvPillTalents.SelectedIndices.Count > 0 ? lvPillTalents.SelectedIndices[0] : -1;
             var rp = GetRefiningNode();
             var ranks = rp != null ? rp.GetMapValue("rp_talent_ranks") : null;
             lvPillTalents.BeginUpdate();
@@ -8489,11 +6716,10 @@ namespace WorldApartSaveEditor
                 var lvi = new ListViewItem(t.Name) { Tag = t };
                 lvi.SubItems.Add(t.Phase); lvi.SubItems.Add(t.Desc); lvi.SubItems.Add(cur.ToString()); lvi.SubItems.Add(t.Levels.Count.ToString());
                 lvi.SubItems.Add(last != null ? last.Value : ""); lvi.SubItems.Add(last != null ? last.ReqLevel.ToString() : "");
-                if (cur >= t.Levels.Count) lvi.ForeColor = Color.Gray;
+                if (cur >= t.Levels.Count) lvi.ForeColor = Ui.Sub;
                 lvPillTalents.Items.Add(lvi);
             }
             lvPillTalents.EndUpdate();
-            if (keep >= 0 && keep < lvPillTalents.Items.Count) lvPillTalents.Items[keep].Selected = true;
         }
 
         private void SetPillTalentAndWrite(bool all)
@@ -8607,36 +6833,10 @@ namespace WorldApartSaveEditor
         // ---- 奇遇副产物：列表 / 缺的加到背包 / 直接吃满 ----
         // 已吃次数和游戏一致（RefiningPillsModel.GetPillUseCount）：丹药类 = max(记录次数, permanent_attrs 里不同的实例数)，
         // 所以 12-27 更新前吃的也算；普通物品类只看记录次数（旧版本存档进新版时游戏会按属性记录补，这里同样处理）。
-        private ListView lvSpecial;
+        private SmartList lvSpecial;
         private Label lblSpecial;
         private bool specialRefreshing;
         private readonly HashSet<int> specialUnticked = new HashSet<int>();
-
-        private GroupBox BuildSpecialPillGroup()
-        {
-            var grp = new GroupBox { Text = "奇遇副产物（吃了加永久属性，有服用上限）", Location = new Point(8, 208), Size = new Size(440, 428) };
-            lvSpecial = new ListView { Location = new Point(10, 22), Size = new Size(420, 262), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, CheckBoxes = true, MultiSelect = false };
-            foreach (var c in new[] { new { t = "名称", w = 108 }, new { t = "每颗加", w = 104 }, new { t = "已吃", w = 42 }, new { t = "上限", w = 42 }, new { t = "还差", w = 42 }, new { t = "背包", w = 42 } })
-                lvSpecial.Columns.Add(c.t, c.w);
-            lvSpecial.ItemCheck += (s, e) =>
-            {
-                if (specialRefreshing) return;
-                var sp = (SpecialPillInfo)lvSpecial.Items[e.Index].Tag;
-                if (SpecialPillEaten(sp) >= sp.Limit) { e.NewValue = CheckState.Unchecked; return; }   // 吃满的不用选
-                if (e.NewValue == CheckState.Checked) specialUnticked.Remove(sp.ItemId); else specialUnticked.Add(sp.ItemId);
-            };
-            var bAll = new Button { Text = "没吃满的全勾上", Location = new Point(10, 290), Size = new Size(130, 28) };
-            bAll.Click += (s, e) => { specialUnticked.Clear(); RefreshSpecialPills(); };
-            var bNone = new Button { Text = "全不选", Location = new Point(146, 290), Size = new Size(80, 28) };
-            bNone.Click += (s, e) => { foreach (var sp in PillDatabase.Specials) specialUnticked.Add(sp.ItemId); RefreshSpecialPills(); };
-            var bBag = new Button { Text = "把缺的加到背包", Location = new Point(10, 324), Size = new Size(205, 32), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            bBag.Click += (s, e) => FillSpecialPillsAndWrite(false);
-            var bEat = new Button { Text = "直接吃满（写次数和属性）", Location = new Point(224, 324), Size = new Size(205, 32), BackColor = Color.FromArgb(170, 70, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            bEat.Click += (s, e) => FillSpecialPillsAndWrite(true);
-            lblSpecial = new Label { Location = new Point(10, 362), Size = new Size(420, 60), ForeColor = Color.FromArgb(45, 75, 110) };
-            grp.Controls.AddRange(new Control[] { lvSpecial, bAll, bNone, bBag, bEat, lblSpecial });
-            return grp;
-        }
 
         private static string SpecialSourceKey(SpecialPillInfo sp, int index)
         {
@@ -8697,7 +6897,7 @@ namespace WorldApartSaveEditor
                 it.SubItems.Add(sp.Limit.ToString());
                 it.SubItems.Add(need > 0 ? need.ToString() : "满");
                 it.SubItems.Add(GetBagItemTotal(sp.ItemId).ToString());
-                if (need == 0) { it.ForeColor = Color.Gray; full++; }
+                if (need == 0) { it.ForeColor = Ui.Sub; full++; }
                 foreach (var f in sp.Effects) { double v; left.TryGetValue(f.AttrId, out v); left[f.AttrId] = v + f.Value * need; }
                 lvSpecial.Items.Add(it);
             }
@@ -8960,32 +7160,9 @@ namespace WorldApartSaveEditor
 
         // ===== 头像 =====
         // playerModel.player_avatar = { current_avatar_id, acquired: { 头像id: { unseen: bool } } }；unseen = true 时游戏里显示红点
-        private ListView lvAvatars;
+        private SmartList lvAvatars;
         private Label lblAvatarInfo;
         private bool avatarRefreshing;
-
-        private GroupBox BuildAvatarGroup()
-        {
-            var grp = new GroupBox { Text = "🖼 头像", Location = new Point(8, 326), Size = new Size(440, 330) };
-            lblAvatarInfo = new Label { Location = new Point(14, 24), Size = new Size(412, 20), ForeColor = Color.FromArgb(45, 75, 110) };
-            lvAvatars = new ListView { Location = new Point(14, 46), Size = new Size(412, 200), View = View.Details, CheckBoxes = true, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = false };
-            lvAvatars.Columns.Add("头像", 120); lvAvatars.Columns.Add("游戏里怎么获得", 196); lvAvatars.Columns.Add("状态", 70);
-            lvAvatars.ItemCheck += (s, e) =>
-            {
-                if (avatarRefreshing) return;
-                var a = lvAvatars.Items[e.Index].Tag as AvatarInfo;
-                if (a != null && e.NewValue != CheckState.Checked && AcquiredAvatarIds().Contains(a.Id)) e.NewValue = CheckState.Checked;   // 已有的不能去掉
-            };
-            var btnW = new Button { Text = "写入勾选的头像", Location = new Point(14, 254), Size = new Size(150, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btnW.Click += (s, e) => AddAvatarsAndWrite();
-            var btnAll = new Button { Text = "全部勾上", Location = new Point(172, 254), Size = new Size(90, 30) };
-            btnAll.Click += (s, e) => { foreach (ListViewItem it in lvAvatars.Items) it.Checked = true; };
-            var btnCur = new Button { Text = "设为当前头像", Location = new Point(270, 254), Size = new Size(120, 30) };
-            btnCur.Click += (s, e) => SetCurrentAvatarAndWrite();
-            var note = new Label { Location = new Point(14, 290), Size = new Size(412, 34), ForeColor = Color.FromArgb(120, 90, 40), Text = "只能添加、不能删掉已有的头像。新加的头像进游戏后带红点（和正常获得一样）。「设为当前头像」要先选中一个已获得的。" };
-            grp.Controls.AddRange(new Control[] { lblAvatarInfo, lvAvatars, btnW, btnAll, btnCur, note });
-            return grp;
-        }
 
         private MsgPackNode GetAvatarNode()
         {
@@ -9017,7 +7194,6 @@ namespace WorldApartSaveEditor
             var pa = GetAvatarNode();
             var got = AcquiredAvatarIds();
             int cur = CurrentAvatarId();
-            int keep = lvAvatars.SelectedIndices.Count > 0 ? lvAvatars.SelectedIndices[0] : -1;
             avatarRefreshing = true;
             lvAvatars.BeginUpdate();
             lvAvatars.Items.Clear();
@@ -9027,14 +7203,13 @@ namespace WorldApartSaveEditor
                 var it = new ListViewItem(a.Name) { Tag = a, Checked = have };
                 it.SubItems.Add(a.Unlock);
                 it.SubItems.Add(a.Id == cur ? "★ 当前" : have ? "已获得" : "未获得");
-                if (!have) it.ForeColor = Color.Gray;
+                if (!have) it.ForeColor = Ui.Sub;
                 else if (a.Id == cur) it.ForeColor = Color.FromArgb(22, 120, 70);
                 it.ToolTipText = a.Unlock;
                 lvAvatars.Items.Add(it);
             }
             lvAvatars.EndUpdate();
             avatarRefreshing = false;
-            if (keep >= 0 && keep < lvAvatars.Items.Count) lvAvatars.Items[keep].Selected = true;
             var curA = MiscDatabase.Avatars.FirstOrDefault(x => x.Id == cur);
             lblAvatarInfo.Text = pa == null ? "这个存档里没有头像数据。"
                 : string.Format("已获得 {0} / {1} 个，当前使用：{2}", MiscDatabase.Avatars.Count(x => got.Contains(x.Id)), MiscDatabase.Avatars.Count, curA != null ? curA.Name : cur.ToString());
@@ -9080,26 +7255,6 @@ namespace WorldApartSaveEditor
             if (!WriteCurrentSaveImmediately(false)) return;
             RefreshAvatarUI();
             lblStatus.Text = string.Format("✅ 当前头像改为【{0}】，并写入 [{1}]。", a.Name, currentSlot.SlotName);
-        }
-
-        private GroupBox BuildDifficultyGroup()
-        {
-            var grp = new GroupBox { Text = "游戏难度", Location = new Point(8, 146), Size = new Size(440, 170) };
-            var l = new Label { Text = "难度：", Location = new Point(14, 30), AutoSize = true };
-            cmbDifficulty = new ComboBox { Location = new Point(60, 26), Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
-            for (int i = 1; i <= 5; i++) cmbDifficulty.Items.Add(i + " · " + DifficultyNames[i]);
-            cmbDifficulty.SelectedIndexChanged += (s, e) =>
-            {
-                int id = cmbDifficulty.SelectedIndex + 1;
-                if (id >= 1 && id <= 5) lblDifficultyInfo.Text = DifficultyDescs[id];
-                lblDifficultyInfo.ForeColor = id == 5 ? Color.FromArgb(190, 40, 40) : Color.FromArgb(45, 75, 110);
-            };
-            var btn = new Button { Text = "写入难度", Location = new Point(230, 24), Size = new Size(110, 30), BackColor = ThemeGreen, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-            btn.Click += (s, e) => SetDifficultyAndWrite();
-            lblDifficultyInfo = new Label { Location = new Point(14, 64), Size = new Size(412, 50) };
-            var note = new Label { Location = new Point(14, 118), Size = new Size(412, 44), ForeColor = Color.FromArgb(120, 90, 40), Text = "游戏说明：五个难度内容与奖励一致，只是挑战强度与失败条件不同。改难度会同时改存档本身和读档列表里显示的难度。" };
-            grp.Controls.AddRange(new Control[] { l, cmbDifficulty, btn, lblDifficultyInfo, note });
-            return grp;
         }
 
         private void RefreshDifficultyUI()
@@ -9237,42 +7392,11 @@ namespace WorldApartSaveEditor
 
         // ---------- 存档对比 ----------
         private ComboBox cmbCmpA, cmbCmpB;
-        private TextBox txtCmpFilter;
         private CheckBox chkCmpIgnoreNoise;
-        private ListView lvCmp;
+        private SmartList lvCmp;
         private Label lblCmpSummary;
         private const int CmpMaxRows = 5000;
         private static readonly string[] CmpNoiseKeys = { "chat", "Chat", "timestamp", "Summary", "summary", "_at", "online_seconds", "cursor", "history", "History", "episode", "Episode", "memoria", "Messages", "seen", "visited", "cooldown", "_time", "Time", "_day", "_month", "fog", "strokes", "seed" };
-
-        private void BuildCompareTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-            var top = new Panel { Dock = DockStyle.Top, Height = 112 };
-            var intro = new Label
-            {
-                Location = new Point(2, 4), Size = new Size(1100, 20), ForeColor = Color.FromArgb(45, 75, 110),
-                Text = "选两个存档，列出它们之间哪些数值不一样。用法：在游戏里做一件事前后各存一次档，再拿来对比，就能找到这件事改了存档的哪里。"
-            };
-            var la = new Label { Text = "存档 A（之前）：", Location = new Point(2, 36), AutoSize = true };
-            cmbCmpA = new ComboBox { Location = new Point(110, 32), Width = 470, DropDownStyle = ComboBoxStyle.DropDownList };
-            var ba = MkBtn("浏览…", 588, 30, 70); ba.Click += (s, e) => BrowseCompareFile(cmbCmpA);
-            var lb = new Label { Text = "存档 B（之后）：", Location = new Point(2, 70), AutoSize = true };
-            cmbCmpB = new ComboBox { Location = new Point(110, 66), Width = 470, DropDownStyle = ComboBoxStyle.DropDownList };
-            var bb = MkBtn("浏览…", 588, 64, 70); bb.Click += (s, e) => BrowseCompareFile(cmbCmpB);
-            var bgo = MkBtn("开始对比", 672, 30, 120, true); bgo.Height = 64; bgo.Click += (s, e) => RunCompare();
-            chkCmpIgnoreNoise = new CheckBox { Text = "忽略杂项（聊天记录、时间、冷却、迷雾、浏览记录等）", Location = new Point(806, 36), AutoSize = true, Checked = true };
-            var lf = new Label { Text = "筛选：", Location = new Point(806, 70), AutoSize = true };
-            txtCmpFilter = new TextBox { Location = new Point(850, 66), Width = 200 };
-            txtCmpFilter.TextChanged += (s, e) => ApplyCompareFilter();
-            top.Controls.AddRange(new Control[] { intro, la, cmbCmpA, ba, lb, cmbCmpB, bb, bgo, chkCmpIgnoreNoise, lf, txtCmpFilter });
-
-            lvCmp = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false };
-            lvCmp.Columns.Add("变化", 60); lvCmp.Columns.Add("位置", 560); lvCmp.Columns.Add("A（之前）", 240); lvCmp.Columns.Add("B（之后）", 240);
-            lblCmpSummary = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(45, 75, 110) };
-            pnl.Controls.Add(lvCmp); pnl.Controls.Add(lblCmpSummary); pnl.Controls.Add(top);
-            tab.Controls.Add(pnl);
-            tab.Enter += (s, e) => FillCompareCombos();
-        }
 
         private void FillCompareCombos()
         {
@@ -9492,49 +7616,18 @@ namespace WorldApartSaveEditor
         private void ApplyCompareFilter()
         {
             if (lvCmp == null) return;
-            string kw = (txtCmpFilter.Text ?? "").Trim();
             lvCmp.BeginUpdate();
             lvCmp.Items.Clear();
-            int shown = 0;
             foreach (var r in cmpRows)
             {
-                if (kw.Length > 0 && r.Path.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 && r.A.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 && r.B.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 var lvi = new ListViewItem(r.Kind);
                 lvi.SubItems.Add(r.Path); lvi.SubItems.Add(r.A); lvi.SubItems.Add(r.B);
                 lvi.ForeColor = r.Kind == "新增" ? Color.FromArgb(30, 120, 60) : r.Kind == "删除" ? Color.FromArgb(180, 50, 40) : Color.FromArgb(40, 60, 90);
                 lvCmp.Items.Add(lvi);
-                shown++;
             }
             lvCmp.EndUpdate();
             lblCmpSummary.Text = cmpRows.Count == 0 ? "两个存档（在当前设置下）没有差异，或还没开始对比。"
-                : string.Format("共 {0} 处不同{1}，当前显示 {2} 处。", cmpRows.Count, cmpRows.Count >= CmpMaxRows ? "（太多了，只列前 " + CmpMaxRows + " 处）" : "", shown);
-        }
-
-        // ---------- 支持作者 ----------
-        private void BuildDonateTab(TabPage tab)
-        {
-            var pnl = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(30) };
-            var title = new Label { Text = "支持作者", Location = new Point(30, 24), AutoSize = true, Font = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold), ForeColor = ThemeInk };
-            var text = new Label
-            {
-                Location = new Point(30, 70), Size = new Size(760, 80), ForeColor = Color.FromArgb(50, 58, 70), Font = new Font("Microsoft YaHei UI", 10.5f),
-                Text = "这个修改器免费使用。如果它帮到了你，可以扫下面的码请作者喝杯茶，完全自愿。\r\n修改器与《不问凡尘》官方无关，请支持正版游戏。"
-            };
-            var pic = new PictureBox { Location = new Point(30, 160), Size = new Size(320, 320), SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
-            var hint = new Label { Location = new Point(370, 160), Size = new Size(420, 320), ForeColor = Color.FromArgb(120, 90, 40), Font = new Font("Microsoft YaHei UI", 10f) };
-            // 收款码只认编译时打包进 exe 的 donate_qr.png，不读外部文件，防止被人换图
-            Image img = null;
-            try
-            {
-                using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("donate_qr.png"))
-                    if (s != null) img = Image.FromStream(new MemoryStream(ReadAllStream(s)));
-            }
-            catch { img = null; }
-            pic.Image = img;
-            hint.Text = (img != null ? "这是马来西亚国家二维码（DuitNow），用 Touch 'n Go 或马来西亚任何银行 / 电子钱包 App 都能扫，谢谢支持！" : "（这个版本没有打包收款码）") +
-                string.Format("\r\n\r\n作者：{0}\r\n官方发布地址：{1}\r\n\r\n只有从上面这个地址下载的才是原版。如果你是花钱买到的，或者这里的收款码、地址跟官方页面不一样，说明被人改过。", AuthorName, OfficialUrl);
-            pnl.Controls.AddRange(new Control[] { title, text, pic, hint });
-            tab.Controls.Add(pnl);
+                : string.Format("共 {0} 处不同{1}。", cmpRows.Count, cmpRows.Count >= CmpMaxRows ? "（太多了，只列前 " + CmpMaxRows + " 处）" : "");
         }
 
         private static byte[] ReadAllStream(Stream s)
@@ -9546,6 +7639,7 @@ namespace WorldApartSaveEditor
         // 8.12 适配的游戏版本
         //   修改器的内置数据和存档格式是按下面这个游戏版本做的；游戏更新后可能需要更新修改器
         // =========================================================================
+        public const string AppVersion = "1.9";
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";

@@ -92,4 +92,87 @@ for r in sorted(T('tbpillrecipe'), key=lambda x: x['item_id']):
 for i, (lim, ef) in limits.items():
     if adventure(i):
         rows.append(['special', str(i), clean(items[i]['itemName']), '0', str(lim), ','.join(f'{n}:{a}:{num(v)}' for n, (a, v) in enumerate(ef)), ''])
+# 属性果实（物品类型 24）：用一颗加一次永久属性，没有次数上限，也不进 rp_pill_use_count
+#   fruit, 物品 id, 名字, 境界, 属性:数值,...（空 = 这个版本还没配效果）, 发它的任务 id（0 = 没有任务发）
+#   fruitline, 任务 id, 线名, 人物, NPC id, 前置条件;..., 怎么开始      前置条件见 PREREQ
+#   fruitstep, 任务 id, 所属奖励任务 id, 步骤名, 目标
+quests = {}
+def collect(o):
+    if isinstance(o, dict):
+        if 'quest_chain_id' in o: quests[o['id']] = o; return
+        for v in o.values(): collect(v)
+    elif isinstance(o, list):
+        for v in o: collect(v)
+collect(T('tbquest'))
+conds = {r['id']: r['condition'] for r in T('tbconditionexpr')}
+drops = {r['id']: r for r in T('tbrewarddrop')}
+def plus_attrs(o):   # 物品.增加永久属性(物品实例, 属性, 数值, 属性, 数值, 使用数量)
+    if isinstance(o, dict):
+        for v in o.values(): yield from plus_attrs(v)
+    elif isinstance(o, list):
+        if len(o) == 2 and o[0] == 'call' and isinstance(o[1], dict):
+            t = o[1].get('target'); a = o[1].get('arguments') or []
+            if isinstance(t, list) and t[0] == 'index' and t[1].get('index') == ['string', {'value': '增加永久属性'}]:
+                yield a
+        for v in o: yield from plus_attrs(v)
+def all_ints(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k != 'location': yield from all_ints(v)
+    elif isinstance(o, list):
+        if len(o) == 2 and o[0] in ('int', 'float', 'number') and isinstance(o[1], dict) and 'value' in o[1]: yield o[1]['value']
+        else:
+            for v in o: yield from all_ints(v)
+def func_names(o):
+    if isinstance(o, dict):
+        if isinstance(o.get('index'), list) and o['index'][0] == 'string': yield o['index'][1]['value']
+        for k, v in o.items():
+            if k != 'location': yield from func_names(v)
+    elif isinstance(o, list):
+        for v in o: yield from func_names(v)
+# 条件表达式 → 前置条件：quest:任务:任务名 / explore:属性:等级 / layer:层 / realm:境界 / town:城镇:声望
+PREREQ = {'任务提交': 'quest', '探索属性等级': 'explore', '达到修炼层数': 'layer', '境界': 'realm', '城镇声望至少': 'town'}
+def prereq(cid):
+    c = conds.get(cid)
+    if c is None: return ''
+    kind = next((PREREQ[n] for n in func_names(c) if n in PREREQ), None)
+    if kind is None: raise SystemExit(f'条件 {cid} 不认识，要在 PREREQ 里补：{list(func_names(c))}')
+    a = [str(x) for x in all_ints(c)]
+    if kind == 'quest': a.append(clean(quests[int(a[0])]['name']))
+    return ':'.join([kind] + a)
+# 每条剧情线（tbquest.taskGroup）的人物和第一个任务；可选的引子单独标出来。人工整理，任务变了要一起改
+LINES = {
+    '女主-芊儿支线': (193401, '芊儿', 80000, 80000, '在云芝山·灵露暖庐找芊儿说话，选「午夜约定」'),
+    '隐藏支线-飞行法宝': (110071, '欧冶青', 70070, 7007001, '进入 浮尘石林·黄玉石脊，会自动触发「尘下异响」'),
+    '女主-沈桐桐支线': (194401, '沈桐桐', 80079, 80079, '等杜青耒的传音，看完去青麦村杂货铺找杜青耒'),
+    '隐藏支线-空鞍归': (170081, '卓岸', 70156, 7015601, '进入 黑槐林，会自动触发「林中兽踪」（先找何栖棠聊「客栈旧闻」是可选的引子）'),
+    '隐藏支线-掘墓人': (0, '周玄', 70194, 7019401, '去临州城主府找临州城主说话，选「城主引荐」（中途三条分支选哪条都能拿到）'),
+    '女主-云嫣支线': (190401, '云嫣', 80129, 80129, '等云嫣的传音，看完去玄一门广场'),
+    '女主-赤遥支线': (191401, '赤遥', 80139, 80139, '等赤遥的传音，看完去焚天宗'),
+    '女主-忘忧支线': (130302, '忘忧', 82000, 82000, '进入 天雍，会收到云嫣的传音，看完去天街听戏'),
+}
+def item_quest(i):   # 直接把物品放进任务奖励 / 任务目标奖励的任务
+    ds = {d for d, r in drops.items() if any(x['itemId'] == i for v in r['variants'] for x in v['dropList'])}
+    return [q for q in quests.values() if q.get('rewardId') in ds or any(o.get('rewardId') in ds for o in q['objectives'])]
+steps = []
+for i, r in sorted(items.items()):
+    if r['itemType'] != 24: continue
+    a = next(plus_attrs(use.get(r.get('useEffectId'))), None)
+    ef = ''
+    if a:
+        n = list(all_ints(a))
+        ef = ','.join(f'{k}:{num(v)}' for k, v in zip(n[::2], n[1::2]))
+    qs = item_quest(i)
+    if len(qs) > 1: raise SystemExit(f'果实 {i} 有多个任务会发：{[q["id"] for q in qs]}')
+    q = qs[0] if qs else None
+    rows.append(['fruit', str(i), clean(r['itemName']), str(r['cultivateRealm']), ef, str(q['id']) if q else '0'])
+    if not q: continue
+    npc, who, first, cond, how = LINES[q['taskGroup']]
+    line = sorted((x for x in quests.values() if x['taskGroup'] == q['taskGroup'] and x['id'] < 100000), key=lambda x: x['id'])   # 6 位以上的是对话里的选项分支
+    if quests[first]['taskGroup'] != q['taskGroup']: raise SystemExit(f'{q["taskGroup"]} 的第一个任务变了')
+    name = q['taskGroup'].split('-', 1)[1]
+    rows.append(['fruitline', str(q['id']), name if name.endswith('支线') else name + '支线', who, str(npc), prereq(cond), how])
+    for x in line:
+        steps.append(['fruitstep', str(x['id']), str(q['id']), clean(x['name']), ' / '.join(untag(clean(o['description'])) for o in x['objectives'])])
+rows += steps
 write(f'{OUT}/pill_db.tsv', rows)
