@@ -153,4 +153,8 @@ for r in T('tbnpcrelationinteractionrule'):
 # 头像（tbavatarresource）：avatar, id, 名字, 分类（1 境界 / 2 仙姝 / 3 成就类）, 获得方式
 for r in T('tbavatarresource'):
     rows.append(['avatar', str(r['id']), clean(r['name']), str(r.get('category', 0)), clean(r.get('unlock_desc'))])
+# 小重天：能入住的角色（tbnpcbedroom；游戏 NpcHousingService.CanInvite / CanRemain 都要求有房间配置，没有的不能入住）；仙居楼等级 → 房间数
+for r in T('tbnpcbedroom'): rows.append(['bedroom', str(r['npcId']), '1'])
+for r in T('tbhomebuilding'):
+    if r['building'] == 1: rows.append(['houselv', str(r['level']), str(r['roomCount'])])
 write(f'{OUT}/misc_db.tsv', rows)

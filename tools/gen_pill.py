@@ -60,4 +60,36 @@ alc = alc[0] if isinstance(alc, list) else alc
 for kv in str(alc['ALCHEMY_PERM_ATTR_TOTAL_CAP']).split(','):
     k, v = kv.split(':')
     rows.append(['permcap', k.strip(), v.strip()])
+# 限次永久属性物品：物品.限次增加永久属性(物品实例, {属性}, {数值}, 上限, 使用数量) —— itemlimit, 物品 id, 上限, 属性:数值,...
+#   节日礼物的参数更多（每境 / 累计两个上限），不在这里
+def ints(node): return [e[1]['value'] for e in node[1]['elements']]
+def limited(o):
+    if isinstance(o, dict):
+        for v in o.values(): yield from limited(v)
+    elif isinstance(o, list):
+        if len(o) == 2 and o[0] == 'call' and isinstance(o[1], dict):
+            t = o[1].get('target'); a = o[1].get('arguments') or []
+            if isinstance(t, list) and t[0] == 'index' and t[1].get('index') == ['string', {'value': '限次增加永久属性'}] \
+               and len(a) == 5 and a[1][0] == a[2][0] == 'list' and a[3][0] == 'int':
+                yield a[3][1]['value'], list(zip(ints(a[1]), ints(a[2])))
+        for v in o: yield from limited(v)
+use = {r['id']: r['effect'] for r in T('tbitemuseeffect')}
+limits = {}
+for i, r in sorted(items.items()):
+    f = next(limited(use.get(r.get('useEffectId'))), None)
+    if f:
+        limits[i] = f
+        rows.append(['itemlimit', str(i), str(f[0]), ','.join(f'{a}:{num(v)}' for a, v in f[1])])
+# 奇遇副产物：游戏 RefiningPillsModel.IsAdventurePill = 物品类型 19 且来源含 18（奇遇获得）；不吃道途【药力无穷】的 +3
+#   special, 物品 id, 名字, 丹方 id（0 = 不是丹方丹，走 itemlimit）, 上限, 效果序号:属性:数值,..., 附带效果
+adventure = lambda i: items[i]['itemType'] == 19 and 18 in items[i]['sourceRoutes']
+for r in sorted(T('tbpillrecipe'), key=lambda x: x['item_id']):
+    i = r['item_id']
+    if i not in items or not adventure(i) or r['max_use'] <= 0: continue
+    ef = [(n, e['values'][0], e['values'][1]) for n, e in enumerate(r['main_effects']) if e['type'] == 1]
+    extra = '、'.join(f"修为 +{num(e['values'][0])}" for e in r['main_effects'] if e['type'] == 11)
+    rows.append(['special', str(i), clean(r['name']), str(r['id']), str(r['max_use']), ','.join(f'{n}:{a}:{num(v)}' for n, a, v in ef), extra])
+for i, (lim, ef) in limits.items():
+    if adventure(i):
+        rows.append(['special', str(i), clean(items[i]['itemName']), '0', str(lim), ','.join(f'{n}:{a}:{num(v)}' for n, (a, v) in enumerate(ef)), ''])
 write(f'{OUT}/pill_db.tsv', rows)

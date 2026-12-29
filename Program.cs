@@ -861,6 +861,20 @@ namespace WorldApartSaveEditor
         public string Desc;
         public int Format;  // 存档格式：0 普通 / 2 法宝(未炼制) / 3 丹药 / 4 璞石(未鉴定) / 5 功法心法
         public string Params;
+        public int Realm;   // 境界（tbitem.cultivateRealm；0 = 没有）
+        public int Tier;    // 阶数（丹方 / 药材 / 功法自己的阶数；其余 = 境界；0 = 没有）
+
+        // 虚拟物品、货币、任务物品谈不上几阶
+        private bool NoTier { get { return ItemType == 4 || ItemType == 5 || ItemType == 7; } }
+        public string TierText { get { return Tier > 0 && !NoTier ? Tier + "阶" : "—"; } }
+        public string RealmText
+        {
+            get
+            {
+                RealmInfo r;
+                return Realm > 0 && !NoTier && MiscDatabase.Realms.TryGetValue(Realm, out r) ? r.Name.TrimEnd('期') : "—";
+            }
+        }
 
         public string StatusText
         {
@@ -1000,7 +1014,9 @@ namespace WorldApartSaveEditor
                     Addable = int.Parse(p[7]),
                     Desc = tagRx.Replace(p[8], ""),
                     Format = p.Length > 9 && p[9].Length > 0 ? int.Parse(p[9]) : 0,
-                    Params = p.Length > 10 ? p[10] : ""
+                    Params = p.Length > 10 ? p[10] : "",
+                    Realm = p.Length > 11 ? int.Parse(p[11]) : 0,
+                    Tier = p.Length > 12 ? int.Parse(p[12]) : 0
                 };
                 Items[it.Id] = it;
                 ItemList.Add(it);
@@ -1199,6 +1215,8 @@ namespace WorldApartSaveEditor
         public static List<AvatarInfo> Avatars = new List<AvatarInfo>();
         public static List<BondVideoInfo> BondVideos = new List<BondVideoInfo>();   // 有专属结缘动画的女角色（tbnpcrelationinteractionrule）
         public static BondVideoInfo BondVideoOf(int npcId) { return BondVideos.FirstOrDefault(x => x.NpcId == npcId); }
+        public static HashSet<int> BedroomNpcs = new HashSet<int>();                          // 能入住小重天的角色（tbnpcbedroom）
+        public static Dictionary<int, int> HouseRoomCounts = new Dictionary<int, int>();     // 仙居楼等级 → 房间数（tbhomebuilding）
         public static Dictionary<int, string> SpacePaths = new Dictionary<int, string>();   // 场景 id → 「河望镇 › 客栈大堂」（tbspace 沿 fatherSpace 拼）
         public static string SpacePath(long id) { string v; return SpacePaths.TryGetValue((int)id, out v) ? v : null; }
         public static List<ResonanceInfo> Resonances = new List<ResonanceInfo>();            // 共鸣加成（筑基 / 结丹）
@@ -1233,6 +1251,8 @@ namespace WorldApartSaveEditor
                 {
                     case "layer": Layers.Add(new LayerInfo { Id = id, Name = p[2], NpcExp = p.Length > 3 ? long.Parse(p[3]) : 0, Realm = p.Length > 4 ? int.Parse(p[4]) : 0, VersionRequired = p.Length > 5 ? int.Parse(p[5]) : 0, PlayerExp = p.Length > 6 ? long.Parse(p[6]) : 0 }); break;
                     case "bondvid": BondVideos.Add(new BondVideoInfo { NpcId = id, VideoId = int.Parse(p[2]), Title = p.Length > 3 ? p[3] : "", Extra = p.Length > 4 ? p[4] : "", InitSpaceId = p.Length > 5 ? int.Parse(p[5]) : 0 }); break;
+                    case "bedroom": BedroomNpcs.Add(id); break;
+                    case "houselv": HouseRoomCounts[id] = int.Parse(p[2]); break;
                     case "spacepath": SpacePaths[id] = p[2]; break;
                     case "avatar": Avatars.Add(new AvatarInfo { Id = id, Name = p[2], Category = p.Length > 3 ? int.Parse(p[3]) : 0, Unlock = p.Length > 4 ? p[4] : "" }); break;
                     case "support": if (p.Length > 6) SupportSkills.Add(new SupportSkillInfo { Id = id, Name = p[2], Tier = int.Parse(p[3]), Element = int.Parse(p[4]), NpcId = int.Parse(p[5]), Desc = p[6].Replace("\\n", " ") }); break;
@@ -1349,6 +1369,9 @@ namespace WorldApartSaveEditor
     public class PillTalentLevel { public int Rank; public string Value; public int Cost; public int ReqLevel; }
     // 属性丹服用上限加成的来源（局外效果 炼丹["属性丹药使用上限增加"](N)；SourceType 4 = 道途节点）
     public class PillUseLimitBonus { public int EffectId; public int SourceType; public int SourceId; public int Value; public string Name; }
+    // 奇遇副产物（有服用上限、加永久属性）：RecipeId > 0 按丹药记，= 0 按普通物品记
+    public class SpecialPillEffect { public int Index; public int AttrId; public double Value; }
+    public class SpecialPillInfo { public int ItemId; public string Name; public int RecipeId; public int Limit; public string Extra; public List<SpecialPillEffect> Effects = new List<SpecialPillEffect>(); }
     public class PillTalentInfo { public int Id; public string Name; public string Phase; public string Desc; public List<PillTalentLevel> Levels = new List<PillTalentLevel>(); }
 
     public static class PillDatabase
@@ -1357,6 +1380,9 @@ namespace WorldApartSaveEditor
         public static List<PillEffectInfo> Effects = new List<PillEffectInfo>();
         public static List<PillTalentInfo> Talents = new List<PillTalentInfo>();
         public static List<PillUseLimitBonus> UseLimitBonuses = new List<PillUseLimitBonus>();
+        public static List<SpecialPillInfo> Specials = new List<SpecialPillInfo>();
+        public static Dictionary<int, int> ItemUseLimits = new Dictionary<int, int>();   // 不是丹方丹、但限次加永久属性的物品 → 上限
+        public static SpecialPillInfo SpecialOf(int itemId) { return Specials.FirstOrDefault(x => x.ItemId == itemId); }
         // 丹药累计永久属性的总上限（ALCHEMY_PERM_ATTR_TOTAL_CAP，百分比属性要 /1000）
         public static Dictionary<int, long> PermTotalCaps = new Dictionary<int, long>();
         // 游戏按 实际服用上限 / 5 等比放大总上限（RefinePillOutGameEffectDomain.ScaleAttributePillTotalCap）
@@ -1385,6 +1411,20 @@ namespace WorldApartSaveEditor
                     case "uselimit":
                         UseLimitBonuses.Add(new PillUseLimitBonus { EffectId = id, SourceType = int.Parse(p[2]), SourceId = int.Parse(p[3]), Value = int.Parse(p[4]), Name = p.Length > 5 ? p[5] : "" });
                         break;
+                    case "itemlimit":
+                        ItemUseLimits[id] = int.Parse(p[2]);
+                        break;
+                    case "special":
+                        {
+                            var sp = new SpecialPillInfo { ItemId = id, Name = p[2], RecipeId = int.Parse(p[3]), Limit = int.Parse(p[4]), Extra = p.Length > 6 ? p[6] : "" };
+                            foreach (var ef in p[5].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                var f = ef.Split(':');
+                                sp.Effects.Add(new SpecialPillEffect { Index = int.Parse(f[0]), AttrId = int.Parse(f[1]), Value = double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) });
+                            }
+                            Specials.Add(sp);
+                            break;
+                        }
                     case "permcap":
                         PermTotalCaps[id] = long.Parse(p[2]);
                         break;
@@ -1529,7 +1569,7 @@ namespace WorldApartSaveEditor
 
         public MainForm()
         {
-            Text = "不问凡尘 · 存档修改器 v1.8.1";
+            Text = "不问凡尘 · 存档修改器 v1.8.2";
             Size = new Size(1440, 900);
             MinimumSize = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1572,7 +1612,7 @@ namespace WorldApartSaveEditor
                 Location = new Point(18, 8), AutoSize = true, ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold)
             };
-            var lblVer = new Label { Text = "v1.8.1", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
+            var lblVer = new Label { Text = "v1.8.2", Location = new Point(236, 18), AutoSize = true, ForeColor = ThemeGold, Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold) };
             lblHeaderSub = new Label { Text = "尚未加载存档", Location = new Point(290, 12), AutoSize = true, ForeColor = Color.FromArgb(190, 200, 212), Font = new Font("Microsoft YaHei UI", 10f) };
             lblGameState = new Label
             {
@@ -1942,7 +1982,7 @@ namespace WorldApartSaveEditor
             H2("三、各功能页说明");
             Item("NPC 天赋", "修改 NPC 的天赋槽、好感（满好感 500）、境界和寿元；死去的 NPC 在列表里标红显示\"（已故）\"，可以一键复活并恢复生前关系（会同步修炼结算进度）。某个 NPC 吃不了丹药、开悟助道 / 传功点不了时，用「修炼结算」里的修复按钮，也可以一次检查修复全部卡住的 NPC。标\"固定天赋\"的槽位是游戏设定，不能更换；\"随机天赋\"可以自由改。");
             Item("天赋图鉴", "全部 NPC 天赋一览：品质、类别、在几号随机池（还是只有固定槽位才有）、效果全文；读了存档还会显示谁带着、你的同道身上生效了哪些、哪些天赋几名同道重复了。搜索框也能搜人名（输入名字看她身上的天赋）。「世界上限」是随机生成时全世界最多几名 NPC 会抽到，不是同道叠加上限。双击右边的人跳到 NPC 天赋页去改。");
-            Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对她用【结缘】（在这里直接结缘不会播放动画）。");
+            Item("同道 / 道侣 / 洞府", "游戏里同道、道侣（结缘）是两种关系：同道有人数上限（炼气3/筑基5/结丹10/元婴15/化神20），NPC 天赋要结为同道才生效；道侣是结缘关系。这页可以结为/解除同道、结缘/解除结缘、设主道侣、安排洞府（小重天·仙居楼）5 间房的住客，还能批量满好感、批量解锁天赋槽。双击某人可跳到 NPC 天赋页编辑。「显示」选【有专属结缘动画的女角色】可以列出 24 位有专属结缘剧情的女角色、你跟她们的进度和她们现在在哪（「位置」列读的是存档里她当前所在的场景；已死亡的标红，要先去【NPC】页复活）；想看动画就只把好感写到 500，再进游戏对这位角色用【结缘】（在这里直接结缘不会播放动画）。");
             Item("道途 / 灵根 / 善恶", "道途点、灵根点重置与修改，善恶值、魅力值、魔气值，五项探索属性（灵机、体魄、神识、辩道、医术）。最下面是灵根通玄：勾选哪些宗门已通玄（不用交道具），加成只在身为该宗门弟子时生效。");
             Item("属性 / 精力", "给攻击、防御、速度、暴击等属性加\"存档修改器\"加成（和吃果子的加成一样），可随时清除；修改当前精力、本层修为和储备修为、魂幡灵魂数；还能只改主角境界（属性、寿元保持不变，适合高难度突破卡住时用）。");
             Item("功法心法", "直接学会有秘籍的功法和心法（学心法时会和游戏一样建好技能槽）；下方可以学会辅助功法（同道的共鸣技能），并改共鸣境界（筑基 / 结丹共鸣加成）。");
@@ -1950,7 +1990,7 @@ namespace WorldApartSaveEditor
             Item("法宝词条", "修改法宝主属性和词条、改品阶、加词条槽、清除洗练待确认的词条。");
             Item("本命法宝", "查看本命法宝和祭炼进度，直接改四件本命法宝的温养次数（决定加多少生命和攻击）。");
             Item("灵宠图鉴", "全部灵宠在哪里、结契要什么信物、每阶的材料和可选灵技；一键把结契或培养要用的物品补进背包；已结契的灵宠可以直接改等阶。");
-            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置（按游戏算实际上限：属性丹含道途【药力无穷】+3；并显示丹药累计永久属性和总上限）；炼器等级与炼器天赋。");
+            Item("炼丹 / 炼器", "丹方图鉴（查漏补缺、来源提示、改药效词条：4 个槽，同一药效可重复、补录）、炼丹等级、丹炉、炼丹天赋、丹药服用次数重置（按游戏算实际上限：属性丹含道途【药力无穷】+3；并显示丹药累计永久属性）、属性丹当作没吃过（次数清零并扣掉加的属性，方便重新炼高品质的吃）；炼器等级与炼器天赋。");
             Item("声望 / 货币 / 难度", "灵石、宗门贡献、城镇贡献、15 个城镇和 10 个宗门的声望，地图迷雾全开，修改游戏难度（简单 / 困难 / 极难 / 地狱 / 灭世；灭世死亡会删档，会二次确认）。");
 
             Item("存档对比", "选两个存档（也可以选备份），列出哪里不一样。想改一个新东西时：在游戏里做这件事前后各存一次档，拿来一比，就知道它改了存档的哪里。");
@@ -3975,8 +4015,8 @@ namespace WorldApartSaveEditor
         {
             // 用 Dock 布局：创建时面板尺寸还是默认的小尺寸，用绝对坐标会错位
             var split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            Shown += (s, e) => { try { split.SplitterDistance = 540; } catch { } };
-            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 400) split.SplitterDistance = 540; } catch { } };
+            Shown += (s, e) => { try { split.SplitterDistance = 560; } catch { } };
+            tab.Enter += (s, e) => { try { if (split.SplitterDistance < 400) split.SplitterDistance = 560; } catch { } };
 
             // ---- 左侧：当前背包 ----
             var pnlLeft = split.Panel1;
@@ -3994,12 +4034,15 @@ namespace WorldApartSaveEditor
                 HideSelection = false,
                 MultiSelect = false
             };
-            lvBag.Columns.Add("名称", 130);
-            lvBag.Columns.Add("ID", 64);
-            lvBag.Columns.Add("类型", 90);
-            lvBag.Columns.Add("数量", 80);
-            lvBag.Columns.Add("每格上限", 80);
-            lvBag.Columns.Add("格式", 70);
+            lvBag.Columns.Add("名称", 124);
+            lvBag.Columns.Add("阶数", 44);
+            lvBag.Columns.Add("境界", 48);
+            lvBag.Columns.Add("品级", 48);
+            lvBag.Columns.Add("类型", 68);
+            lvBag.Columns.Add("数量", 66);
+            lvBag.Columns.Add("每格上限", 64);
+            lvBag.Columns.Add("ID", 68);
+            lvBag.Columns.Add("格式", 50);
             lvBag.SelectedIndexChanged += (s, e) =>
             {
                 if (lvBag.SelectedItems.Count == 0) return;
@@ -4062,10 +4105,12 @@ namespace WorldApartSaveEditor
                 MultiSelect = false
             };
             lvAddItems.Columns.Add("名称", 140);
-            lvAddItems.Columns.Add("ID", 70);
-            lvAddItems.Columns.Add("类型", 100);
+            lvAddItems.Columns.Add("阶数", 44);
+            lvAddItems.Columns.Add("境界", 48);
+            lvAddItems.Columns.Add("ID", 60);
+            lvAddItems.Columns.Add("类型", 84);
             lvAddItems.Columns.Add("品质", 50);
-            lvAddItems.Columns.Add("每格上限", 85);
+            lvAddItems.Columns.Add("每格上限", 70);
             lvAddItems.Columns.Add("状态", 70);
             lvAddItems.SelectedIndexChanged += (s, e) =>
             {
@@ -4112,9 +4157,9 @@ namespace WorldApartSaveEditor
                 AddItemAndWrite(it, (long)numAddCount.Value);
             };
 
-            var btnStone1 = new Button { Text = "灵石 +10万", Size = new Size(100, 32), Location = new Point(432, 62) };
+            var btnStone1 = new Button { Text = "灵石 +10万", Size = new Size(92, 32), Location = new Point(428, 62) };
             btnStone1.Click += (s, e) => AddItemAndWrite(GameDatabase.Items[50000], 100000);
-            var btnStone2 = new Button { Text = "灵石 +100万", Size = new Size(100, 32), Location = new Point(538, 62) };
+            var btnStone2 = new Button { Text = "灵石 +100万", Size = new Size(98, 32), Location = new Point(524, 62) };
             btnStone2.Click += (s, e) => AddItemAndWrite(GameDatabase.Items[50000], 1000000);
 
             var lblNote = new Label
@@ -4165,6 +4210,8 @@ namespace WorldApartSaveEditor
                 if (kw.Length > 0 && it.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0 && !it.Id.ToString().Contains(kw)) continue;
 
                 var lvi = new ListViewItem(it.Name) { Tag = it.Id };
+                lvi.SubItems.Add(it.TierText);
+                lvi.SubItems.Add(it.RealmText);
                 lvi.SubItems.Add(it.Id.ToString());
                 lvi.SubItems.Add(it.TypeName);
                 lvi.SubItems.Add(it.QualityText);
@@ -4206,6 +4253,23 @@ namespace WorldApartSaveEditor
             }
         }
 
+        // 这一格自己的品级：丹药 grade 1–4 = 玄 / 地 / 天 / 神阶；炼制过的法宝 alchemy_tier_id = 凡 / 玄 / 地 / 天阶（两套编号不一样）
+        private static string BagGradeText(long kind, MsgPackNode m)
+        {
+            if (kind == 3)
+            {
+                int g = m.GetMapValue("grade") != null ? m.GetMapValue("grade").AsInt32(0) : 0;
+                return g > 0 && g < GradeNames.Length ? GradeNames[g] : "—";
+            }
+            if (kind == 2)
+            {
+                int t = m.GetMapValue("alchemy_tier_id") != null ? m.GetMapValue("alchemy_tier_id").AsInt32(0) : 0;
+                string n;
+                return MiscDatabase.ArtifactTiers.TryGetValue(t, out n) ? n : "—";
+            }
+            return "—";
+        }
+
         private void RefreshBagListView()
         {
             if (lvBag == null) return;
@@ -4231,10 +4295,13 @@ namespace WorldApartSaveEditor
                     if (iid == 50000) stones += cnt;
 
                     var lvi = new ListViewItem(info != null ? info.Name : ("未知物品")) { Tag = new long[] { uid, cnt, maxPer, kind } };
-                    lvi.SubItems.Add(iid.ToString());
+                    lvi.SubItems.Add(info != null ? info.TierText : "?");
+                    lvi.SubItems.Add(info != null ? info.RealmText : "?");
+                    lvi.SubItems.Add(BagGradeText(kind, m));
                     lvi.SubItems.Add(info != null ? info.TypeName : "?");
                     lvi.SubItems.Add(cnt.ToString("N0"));
                     lvi.SubItems.Add(maxPer >= 999999999 ? "无上限" : maxPer.ToString());
+                    lvi.SubItems.Add(iid.ToString());
                     lvi.SubItems.Add(FormatKindText(kind));
                     if (kind != 0 && kind != 3) lvi.ForeColor = Color.Gray;
                     lvBag.Items.Add(lvi);
@@ -4243,6 +4310,7 @@ namespace WorldApartSaveEditor
             }
             lvBag.EndUpdate();
             lblBagSummary.Text = items == null ? "当前背包：未找到背包数据" : string.Format("当前背包：{0} 格物品    灵石：{1:N0}", stacks, stones);
+            RefreshSpecialPills();   // 列表里有背包数量
         }
 
         private MsgPackNode FindBagStackByUid(long uid)
@@ -7220,7 +7288,8 @@ namespace WorldApartSaveEditor
             long gUnits, gMonth;
             bool syncGrowth = TryGetCurrentGrowthPoint(out gUnits, out gMonth) && DescribeNpcGrowthFix(npc, gUnits).Count > 0;
             if (syncGrowth) plan.Add("修炼结算进度同步到现在（不同步的话复活后游戏不会给这个 NPC 结算，吃不了丹药、开悟助道点不了）");
-            if (types.Count > 0) plan.Add("恢复生前关系：" + string.Join("、", types.Select(NpcRelationTypeName)));
+            var restorable = types.Where(t => t != 1 || CanBond(nid)).ToList();   // 不能结缘的角色不恢复道侣
+            if (restorable.Count > 0) plan.Add("恢复生前关系：" + string.Join("、", restorable.Select(NpcRelationTypeName)));
             if (addLife) plan.Add("寿元加成 +100（如果是老死的，不加寿元的话读档后可能很快又老死）");
             if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果他的境界被清零了，可以在上方【境界 / 寿元】里改回来。",
                     name, string.Join("\n• ", plan)), "复活 NPC", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -7241,6 +7310,7 @@ namespace WorldApartSaveEditor
                 dec.MarkModified();
                 foreach (var t in types.Distinct())
                 {
+                    if (t == 1 && !CanBond(nid)) { skipped.Add("道侣（游戏设定里这名角色不能结缘）"); continue; }
                     if (t == 2)
                     {
                         var m = rel.GetMapValue("master_npc_id");
@@ -7587,7 +7657,9 @@ namespace WorldApartSaveEditor
         //         解除同道后有冷却：npc_dao_ally.release_cooldown_until_units
         //   同道助战：npc_dao_ally.assist_counts / assist_months（只是助战记录）
         //   师父 master_npc_id / 徒弟 disciple_npc_ids / 好友 friend_npc_ids
-        //   洞府（小重天·仙居楼）：npc_housing.residents {房间序号0-4: NPC}
+        //   洞府（小重天·仙居楼）：npc_housing.residents {房间序号: NPC}，房间数 = 仙居楼等级（homestead.levels[1]）对应 5/6/8/10/12
+        //   能不能结缘 / 入住严格按游戏的名单（can_be_dao_companion / tbnpcbedroom），不提供「仍要继续」：
+        //   游戏 12-27 更新起，外观未成年的角色不能入住小重天，编辑器不能成为绕过它的办法。
         // =========================================================================
         private TabControl mainTabs;
         private TabPage npcTabPage;
@@ -7672,6 +7744,27 @@ namespace WorldApartSaveEditor
             var pm = GetPlayerModelNode();
             var r = pm != null ? pm.GetMapValue("npc_dao_ally") : null;
             return (r != null && r.Kind == MsgPackKind.Map) ? r : null;
+        }
+
+        // 能否结缘 / 入住：只认游戏名单，查不到的一律当作不能
+        private static bool CanBond(int nid)
+        {
+            NpcConfigInfo c;
+            return GameDatabase.Npcs.TryGetValue(nid, out c) && c.CanBeDaoCompanion;
+        }
+        private static bool CanLiveInHouse(int nid) { return MiscDatabase.BedroomNpcs.Contains(nid); }
+
+        private static string HouseRoomName(int r) { return r >= 0 && r < HouseRoomNames.Length ? HouseRoomNames[r] : "第 " + (r + 1) + " 间"; }
+
+        // 仙居楼当前房间数；读不到等级时按 1 级算
+        private int GetHouseRoomCount()
+        {
+            var pm = GetPlayerModelNode();
+            var hs = pm != null ? pm.GetMapValue("homestead") : null;
+            var lv = hs != null && hs.Kind == MsgPackKind.Map ? hs.GetMapValue("levels") : null;
+            var v = lv != null && lv.Kind == MsgPackKind.Map ? lv.GetMapValueByInt(1) : null;
+            int n;
+            return MiscDatabase.HouseRoomCounts.TryGetValue(v != null ? v.AsInt32(1) : 1, out n) ? n : HouseRoomNames.Length;
         }
 
         private MsgPackNode GetHousingResidents(bool create)
@@ -7767,7 +7860,7 @@ namespace WorldApartSaveEditor
                 var ac = assists != null ? assists.GetMapValueByInt(id) : null;
                 if (ac != null && ac.AsInt64(0) > 0) tags.Add("助战" + ac.AsInt64(0) + "次");
                 int room;
-                if (housing.TryGetValue(id, out room)) tags.Add("洞府·" + (room >= 0 && room < HouseRoomNames.Length ? HouseRoomNames[room] : ("房" + (room + 1))));
+                if (housing.TryGetValue(id, out room)) tags.Add("洞府·" + HouseRoomName(room));
                 if (id == master) tags.Add("师父");
                 if (disciples.Contains(id)) tags.Add("徒弟");
                 if (friends.Contains(id)) tags.Add("好友");
@@ -7808,19 +7901,20 @@ namespace WorldApartSaveEditor
             // 洞府房间下拉框
             int keepRoom = cmbHouseRoom.SelectedIndex;
             cmbHouseRoom.Items.Clear();
-            for (int r = 0; r < HouseRoomNames.Length; r++)
+            int houseRooms = GetHouseRoomCount();
+            for (int r = 0; r < houseRooms; r++)
             {
                 long who = housing.Where(x => x.Value == r).Select(x => x.Key).FirstOrDefault();
                 NpcConfigInfo wc; GameDatabase.Npcs.TryGetValue((int)who, out wc);
-                cmbHouseRoom.Items.Add(string.Format("{0}　{1}", HouseRoomNames[r], who > 0 ? "（" + (wc != null ? wc.Name : who.ToString()) + "）" : "（空）"));
+                cmbHouseRoom.Items.Add(string.Format("{0}　{1}", HouseRoomName(r), who > 0 ? "（" + (wc != null ? wc.Name : who.ToString()) + "）" : "（空）"));
             }
             cmbHouseRoom.SelectedIndex = keepRoom >= 0 && keepRoom < cmbHouseRoom.Items.Count ? keepRoom : 0;
 
             NpcConfigInfo mc; GameDatabase.Npcs.TryGetValue((int)main, out mc);
             NpcConfigInfo ms; GameDatabase.Npcs.TryGetValue((int)master, out ms);
             int cap = GetDaoAllyCapacity();
-            lblCompSummary.Text = string.Format("同道 {0}/{1}　|　道侣 {2} 人（主道侣：{3}）　|　洞府 {4}/5　|　师父：{5}　|　徒弟 {6} 人",
-                allies.Count, cap > 0 ? cap.ToString() : "?", spouses.Count, mc != null ? mc.Name : "无", housing.Count, ms != null ? ms.Name : "无", disciples.Count);
+            lblCompSummary.Text = string.Format("同道 {0}/{1}　|　道侣 {2} 人（主道侣：{3}）　|　洞府 {4}/{7}　|　师父：{5}　|　徒弟 {6} 人",
+                allies.Count, cap > 0 ? cap.ToString() : "?", spouses.Count, mc != null ? mc.Name : "无", housing.Count, ms != null ? ms.Name : "无", disciples.Count, houseRooms);
             if (filter == BondVideoFilter)
             {
                 var bl = MiscDatabase.BondVideos.Select(b => (long)b.NpcId).ToList();
@@ -7912,7 +8006,6 @@ namespace WorldApartSaveEditor
             if (currentSlot == null) return;
             int nid = SelectedCompanionId(); if (nid < 0) return;
             string name = NpcName(nid);
-            NpcConfigInfo cfg; GameDatabase.Npcs.TryGetValue(nid, out cfg);
             ReloadIfDiskChanged();
             var rel = GetRelationNode();
             if (rel == null) { MessageBox.Show(this, "存档里没找到关系数据。", "错误"); return; }
@@ -7922,10 +8015,11 @@ namespace WorldApartSaveEditor
             if (add)
             {
                 if (ids.Contains(nid)) { lblStatus.Text = name + " 已经是道侣了。"; return; }
+                if (!CanBond(nid)) { MessageBox.Show(this, string.Format("游戏设定里【{0}】不能结缘，编辑器不会写入。", name), "不能结缘", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
                 var bv = MiscDatabase.BondVideoOf(nid);
-                if (MessageBox.Show(this, string.Format("确定和【{0}】结缘（加为道侣）吗？\n\n注意：游戏里结缘会播放结缘剧情、留下结缘影像等。用编辑器直接加只会改关系名单，没有这些剧情和影像{1}。{2}",
-                        name, cfg != null && !cfg.CanBeDaoCompanion ? "；而且游戏设定里这个人不能结缘" : "",
-                        bv != null ? string.Format("\n\n★ {0}有专属结缘动画「{1}」。直接在这里结缘就看不到了；想看的话点「否」，只把好感写到 {2}，再进游戏对她用【结缘】。", name, bv.Title, MaxIntimacy) : ""),
+                if (MessageBox.Show(this, string.Format("确定和【{0}】结缘（加为道侣）吗？\n\n注意：游戏里结缘会播放结缘剧情、留下结缘影像等。用编辑器直接加只会改关系名单，没有这些剧情和影像。{1}",
+                        name,
+                        bv != null ? string.Format("\n\n★ {0}有专属结缘动画「{1}」。直接在这里结缘就看不到了；想看的话点「否」，只把好感写到 {2}，再进游戏对这位角色用【结缘】。", name, bv.Title, MaxIntimacy) : ""),
                         "确认结缘", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 var n = MsgPackNode.CreateInt(nid); n.Parent = list; list.ArrayItems.Add(n); list.MarkModified();
                 var mn = rel.GetMapValue("dao_companion_npc_id");
@@ -7962,6 +8056,7 @@ namespace WorldApartSaveEditor
                 MessageBox.Show(this, string.Format("【{0}】还不是你的道侣，只能从已结缘的人里选主道侣。", name), "提示");
                 return;
             }
+            if (!CanBond(nid)) { MessageBox.Show(this, string.Format("游戏设定里【{0}】不能结缘，不能设为主道侣。", name), "不能结缘", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             var mn = rel.GetMapValue("dao_companion_npc_id");
             if (mn != null && mn.AsInt64(0) == nid) { lblStatus.Text = name + " 已经是主道侣了。"; return; }
             if (mn != null) mn.SetIntValue(nid); else rel.SetMapValue("dao_companion_npc_id", MsgPackNode.CreateInt(nid));
@@ -7982,15 +8077,16 @@ namespace WorldApartSaveEditor
             {
                 if (room < 0) { MessageBox.Show(this, "请先选择房间。", "提示"); return; }
                 if (!saveNpcMap.ContainsKey(nid)) { MessageBox.Show(this, "这个人不在当前存档里。", "提示"); return; }
-                if (GetNpcSaveIntimacy(nid) < 100 && MessageBox.Show(this, string.Format("【{0}】好感不足 100（游戏里要 100 才能邀请；好感低于 0 会自己离开）。\n仍要让他/她入住吗？", name), "提醒", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (!CanLiveInHouse(nid)) { MessageBox.Show(this, string.Format("游戏不允许【{0}】入住小重天（没有对应的房间；12 月 27 日更新起，外观未成年的角色也不能入住），编辑器不会写入。", name), "不能入住", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                if (GetNpcSaveIntimacy(nid) < 100 && MessageBox.Show(this, string.Format("【{0}】好感不足 100（游戏里要 100 才能邀请；好感低于 0 会自己离开）。\n仍要安排入住吗？", name), "提醒", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 var occupant = res.GetMapValueByInt(room);
                 if (occupant != null && occupant.AsInt64(0) > 0 && occupant.AsInt64(0) != nid &&
-                    MessageBox.Show(this, string.Format("{0}现在住着【{1}】，要换成【{2}】吗？", HouseRoomNames[room], NpcName((int)occupant.AsInt64(0)), name), "确认", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    MessageBox.Show(this, string.Format("{0}现在住着【{1}】，要换成【{2}】吗？", HouseRoomName(room), NpcName((int)occupant.AsInt64(0)), name), "确认", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                 // 同一个人只能住一间：先从别的房间移出
                 if (res.MapEntries.RemoveAll(kv => kv.Value.AsInt64(0) == nid && kv.Key.AsInt32(-1) != room) > 0) res.MarkModified();
                 SetIntKeyValue(res, room, MsgPackNode.CreateInt(nid));
                 if (!WriteCurrentSaveImmediately(false)) return;
-                AfterRelationWrite(string.Format("✅ 【{0}】已入住洞府·{1}", name, HouseRoomNames[room]));
+                AfterRelationWrite(string.Format("✅ 【{0}】已入住洞府·{1}", name, HouseRoomName(room)));
             }
             else
             {
@@ -8173,18 +8269,23 @@ namespace WorldApartSaveEditor
             btnRankAll.Click += (s, e) => SetPillTalentAndWrite(true);
             grpT.Controls.AddRange(new Control[] { lvPillTalents, lr, numPillTalentRank, btnRank, btnRankAll });
 
-            var grpU = new GroupBox { Text = "丹药服用次数（属性丹、突破丹有服用上限，重置后可以继续吃）", Location = new Point(460, 268), Size = new Size(700, 330) };
+            var grpU = new GroupBox { Text = "丹药服用次数（属性丹、突破丹有服用上限，重置后可以继续吃）", Location = new Point(460, 268), Size = new Size(700, 368) };
             lvPillUse = new ListView { Location = new Point(10, 22), Size = new Size(680, 180), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, MultiSelect = true };
-            foreach (var c in new[] { new { t = "丹药", w = 110 }, new { t = "类别", w = 50 }, new { t = "已服用", w = 60 }, new { t = "上限", w = 50 }, new { t = "说明", w = 320 }, new { t = "物品ID", w = 70 } })
+            foreach (var c in new[] { new { t = "丹药", w = 110 }, new { t = "类别", w = 50 }, new { t = "已服用", w = 60 }, new { t = "上限", w = 50 }, new { t = "已加属性", w = 150 }, new { t = "说明", w = 250 }, new { t = "物品ID", w = 70 } })
                 lvPillUse.Columns.Add(c.t, c.w);
-            var btnUse1 = new Button { Text = "重置选中的（可多选）", Location = new Point(10, 207), Size = new Size(190, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            var btnUse1 = new Button { Text = "只重置次数（可多选）", Location = new Point(10, 207), Size = new Size(190, 30), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnUse1.Click += (s, e) => ResetPillUseAndWrite(false);
-            var btnUseAll = new Button { Text = "全部重置", Location = new Point(210, 207), Size = new Size(100, 30) };
+            var btnUseAll = new Button { Text = "全部只重置", Location = new Point(210, 207), Size = new Size(100, 30) };
             btnUseAll.Click += (s, e) => ResetPillUseAndWrite(true);
             lblPillUseInfo = new Label { Location = new Point(320, 212), Size = new Size(370, 24), ForeColor = Color.FromArgb(45, 75, 110) };
-            lblPermAttr = new Label { Location = new Point(10, 244), Size = new Size(680, 80), ForeColor = Color.FromArgb(45, 75, 110) };
-            grpU.Controls.AddRange(new Control[] { lvPillUse, btnUse1, btnUseAll, lblPillUseInfo, lblPermAttr });
-            pnlPill.Controls.AddRange(new Control[] { grpT, grpU });
+            btnPurge1 = new Button { Text = "当作没吃过：选中的属性丹", Location = new Point(10, 243), Size = new Size(190, 30), BackColor = Color.FromArgb(170, 70, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            btnPurge1.Click += (s, e) => PurgeAttributePillsAndWrite(false);
+            btnPurgeAll = new Button { Text = "当作没吃过：全部属性丹", Location = new Point(210, 243), Size = new Size(170, 30) };
+            btnPurgeAll.Click += (s, e) => PurgeAttributePillsAndWrite(true);
+            var lblPurge = new Label { Text = "次数清零，并扣掉这些丹加的永久属性", Location = new Point(388, 250), AutoSize = true, ForeColor = Color.Gray };
+            lblPermAttr = new Label { Location = new Point(10, 282), Size = new Size(680, 80), ForeColor = Color.FromArgb(45, 75, 110) };
+            grpU.Controls.AddRange(new Control[] { lvPillUse, btnUse1, btnUseAll, lblPillUseInfo, btnPurge1, btnPurgeAll, lblPurge, lblPermAttr });
+            pnlPill.Controls.AddRange(new Control[] { grpT, grpU, BuildSpecialPillGroup() });
             tPill.Controls.Add(pnlPill);
 
             // ---------- 炼器 ----------
@@ -8446,18 +8547,28 @@ namespace WorldApartSaveEditor
             int full = 0;
             lvPillUse.BeginUpdate();
             lvPillUse.Items.Clear();
+            var rows = new List<KeyValuePair<int, long>>();
             if (use != null && use.Kind == MsgPackKind.Map)
+                rows.AddRange(use.MapEntries.Select(kv => new KeyValuePair<int, long>(kv.Key.AsInt32(0), kv.Value.AsInt64(0))));
+            // 奇遇丹在 12-27 更新前没有服用上限，游戏没记次数，只有加过的属性：也列出来
+            var eaten = CountPillPermEntries();
+            rows.AddRange(PillDatabase.Recipes.Where(x => PillDatabase.IsAttributePill(x) && eaten.ContainsKey(x.Id) && !rows.Any(y => y.Key == x.ItemId))
+                .Select(x => new KeyValuePair<int, long>(x.ItemId, 0)).ToList());
             {
-                foreach (var kv in use.MapEntries)
+                foreach (var kv in rows)
                 {
-                    int iid = kv.Key.AsInt32(0);
-                    long used = kv.Value.AsInt64(0);
+                    int iid = kv.Key;
+                    long used = kv.Value;
                     ItemInfo info; GameDatabase.Items.TryGetValue(iid, out info);
                     var r = PillDatabase.Recipes.FirstOrDefault(x => x.ItemId == iid);
                     bool attr = PillDatabase.IsAttributePill(r);
-                    int limit = r != null && r.MaxUse > 0 ? r.MaxUse + (attr ? bonus : 0) : 0;
-                    string note = r == null ? "不是丹方炼出的丹药，没有服用上限记录"
+                    var special = PillDatabase.SpecialOf(iid);
+                    if (special != null) used = SpecialPillEaten(special);
+                    int itemLimit; PillDatabase.ItemUseLimits.TryGetValue(iid, out itemLimit);
+                    int limit = r != null && r.MaxUse > 0 ? r.MaxUse + (attr && special == null ? bonus : 0) : r == null ? itemLimit : 0;
+                    string note = r == null ? (itemLimit > 0 ? "限次物品，不吃道途加成" : "没有服用上限")
                         : r.MaxUse <= 0 ? "没有服用上限"
+                        : special != null ? "奇遇丹，不吃道途加成；游戏按加过的属性算次数，只重置次数无效"
                         : attr ? (bonus > 0 ? string.Format("丹方 {0} 次 + 道途{1}", r.MaxUse, bonusNames) : string.Format("丹方 {0} 次（学道途【药力无穷】还能 +3）", r.MaxUse))
                         : "突破丹不吃道途加成";
                     if (limit > 0 && used >= limit) { note = "已吃满　" + note; full++; }
@@ -8465,6 +8576,7 @@ namespace WorldApartSaveEditor
                     lvi.SubItems.Add(r != null ? r.Category : "—");
                     lvi.SubItems.Add(used.ToString());
                     lvi.SubItems.Add(limit > 0 ? limit.ToString() : "—");
+                    lvi.SubItems.Add(attr ? AttrSumText(SumPillAttrs(new HashSet<int> { r.Id })) : "");
                     lvi.SubItems.Add(note);
                     lvi.SubItems.Add(iid.ToString());
                     if (limit > 0 && used >= limit) lvi.ForeColor = Color.FromArgb(170, 60, 30);
@@ -8472,6 +8584,7 @@ namespace WorldApartSaveEditor
                 }
             }
             lvPillUse.EndUpdate();
+            RefreshSpecialPills();
             lblPillUseInfo.Text = rp == null ? "" : string.Format("{0} 种有记录，{1} 种已吃满。", lvPillUse.Items.Count, full);
 
             // 丹药累计永久属性 / 总上限：总上限按 (丹方基础 5 次 + 道途加成) / 5 等比放大
@@ -8487,8 +8600,325 @@ namespace WorldApartSaveEditor
                 parts.Add(pct ? string.Format("{0} {1:0.##}% / {2:0.##}%", GameDatabase.AttrName(kv.Key), have * 100, scaled / 10.0)
                               : string.Format("{0} {1:0.##} / {2}", GameDatabase.AttrName(kv.Key), have, scaled));
             }
-            lblPermAttr.Text = rp == null ? "" : "丹药累计加的永久属性 / 总上限（到了总上限再吃也不涨；重置服用次数不会清掉累计值）" +
+            lblPermAttr.Text = rp == null ? "" : "丹药累计加的永久属性 / 配置里的总上限（游戏目前没启用总上限，超过也照样涨；只重置次数不会清掉累计值）" +
                 (bonus > 0 ? "，总上限已按道途加成放大 " + (PillDatabase.TotalCapScaleBase + bonus) + "/" + PillDatabase.TotalCapScaleBase : "") + "：\r\n" + string.Join("　", parts);
+        }
+
+        // ---- 奇遇副产物：列表 / 缺的加到背包 / 直接吃满 ----
+        // 已吃次数和游戏一致（RefiningPillsModel.GetPillUseCount）：丹药类 = max(记录次数, permanent_attrs 里不同的实例数)，
+        // 所以 12-27 更新前吃的也算；普通物品类只看记录次数（旧版本存档进新版时游戏会按属性记录补，这里同样处理）。
+        private ListView lvSpecial;
+        private Label lblSpecial;
+        private bool specialRefreshing;
+        private readonly HashSet<int> specialUnticked = new HashSet<int>();
+
+        private GroupBox BuildSpecialPillGroup()
+        {
+            var grp = new GroupBox { Text = "奇遇副产物（吃了加永久属性，有服用上限）", Location = new Point(8, 208), Size = new Size(440, 428) };
+            lvSpecial = new ListView { Location = new Point(10, 22), Size = new Size(420, 262), View = View.Details, FullRowSelect = true, GridLines = true, HideSelection = false, CheckBoxes = true, MultiSelect = false };
+            foreach (var c in new[] { new { t = "名称", w = 108 }, new { t = "每颗加", w = 104 }, new { t = "已吃", w = 42 }, new { t = "上限", w = 42 }, new { t = "还差", w = 42 }, new { t = "背包", w = 42 } })
+                lvSpecial.Columns.Add(c.t, c.w);
+            lvSpecial.ItemCheck += (s, e) =>
+            {
+                if (specialRefreshing) return;
+                var sp = (SpecialPillInfo)lvSpecial.Items[e.Index].Tag;
+                if (SpecialPillEaten(sp) >= sp.Limit) { e.NewValue = CheckState.Unchecked; return; }   // 吃满的不用选
+                if (e.NewValue == CheckState.Checked) specialUnticked.Remove(sp.ItemId); else specialUnticked.Add(sp.ItemId);
+            };
+            var bAll = new Button { Text = "没吃满的全勾上", Location = new Point(10, 290), Size = new Size(130, 28) };
+            bAll.Click += (s, e) => { specialUnticked.Clear(); RefreshSpecialPills(); };
+            var bNone = new Button { Text = "全不选", Location = new Point(146, 290), Size = new Size(80, 28) };
+            bNone.Click += (s, e) => { foreach (var sp in PillDatabase.Specials) specialUnticked.Add(sp.ItemId); RefreshSpecialPills(); };
+            var bBag = new Button { Text = "把缺的加到背包", Location = new Point(10, 324), Size = new Size(205, 32), BackColor = Color.FromArgb(22, 120, 70), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            bBag.Click += (s, e) => FillSpecialPillsAndWrite(false);
+            var bEat = new Button { Text = "直接吃满（写次数和属性）", Location = new Point(224, 324), Size = new Size(205, 32), BackColor = Color.FromArgb(170, 70, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            bEat.Click += (s, e) => FillSpecialPillsAndWrite(true);
+            lblSpecial = new Label { Location = new Point(10, 362), Size = new Size(420, 60), ForeColor = Color.FromArgb(45, 75, 110) };
+            grp.Controls.AddRange(new Control[] { lvSpecial, bAll, bNone, bBag, bEat, lblSpecial });
+            return grp;
+        }
+
+        private static string SpecialSourceKey(SpecialPillInfo sp, int index)
+        {
+            return sp.RecipeId > 0 ? "recipe:" + sp.RecipeId + ":main:" + index : "item:" + sp.ItemId;
+        }
+
+        private long SpecialPillEaten(SpecialPillInfo sp)
+        {
+            var rp = GetRefiningNode();
+            var use = rp != null ? rp.GetMapValue("rp_pill_use_count") : null;
+            var n = use != null && use.Kind == MsgPackKind.Map ? use.GetMapValueByInt(sp.ItemId) : null;
+            long recorded = Math.Max(0, n != null ? n.AsInt64(0) : 0);
+            if (sp.RecipeId == 0)
+            {
+                var cv = rootNode != null ? rootNode.GetMapValue("contentVersion") : null;
+                if (cv != null && cv.AsInt64(0) >= 8) return recorded;
+            }
+            var c = GetCombatNode();
+            var pa = c != null ? c.GetMapValue("permanent_attrs") : null;
+            if (pa == null || pa.Kind != MsgPackKind.Map) return recorded;
+            string prefix = sp.RecipeId > 0 ? "recipe:" + sp.RecipeId + ":" : "item:" + sp.ItemId;
+            int kind = sp.RecipeId > 0 ? 1 : 5;
+            var seen = new HashSet<string>();   // 一颗加两种属性会有两条，实例键相同，只算一次
+            foreach (var kv in pa.MapEntries)
+            {
+                if (kv.Value.Kind != MsgPackKind.Array || kv.Value.ArrayItems == null) continue;
+                foreach (var e in kv.Value.ArrayItems)
+                {
+                    if (e.Kind != MsgPackKind.Array || e.ArrayItems == null || e.ArrayItems.Count < 5 || e.ArrayItems[0].AsInt32(0) != kind) continue;
+                    if (e.ArrayItems[1].Kind != MsgPackKind.String || e.ArrayItems[2].Kind != MsgPackKind.String || e.ArrayItems[4].AsDouble(0) <= 0) continue;
+                    string src = e.ArrayItems[1].StrVal;
+                    if (sp.RecipeId > 0 ? src.StartsWith(prefix, StringComparison.Ordinal) : src == prefix) seen.Add(e.ArrayItems[2].StrVal);
+                }
+            }
+            return Math.Max(recorded, seen.Count);
+        }
+
+        private static string SpecialEffectText(SpecialPillInfo sp, long times)
+        {
+            return string.Join("，", sp.Effects.Select(f => string.Format("{0} +{1:0.##}", GameDatabase.AttrName(f.AttrId), f.Value * times)));
+        }
+
+        private void RefreshSpecialPills()
+        {
+            if (lvSpecial == null) return;
+            bool has = GetRefiningNode() != null;
+            int full = 0;
+            var left = new SortedDictionary<int, double>();
+            specialRefreshing = true;
+            lvSpecial.BeginUpdate();
+            lvSpecial.Items.Clear();
+            foreach (var sp in has ? PillDatabase.Specials : new List<SpecialPillInfo>())
+            {
+                long eaten = SpecialPillEaten(sp), need = Math.Max(0, sp.Limit - eaten);
+                var it = new ListViewItem(sp.Name) { Tag = sp, Checked = need > 0 && !specialUnticked.Contains(sp.ItemId) };
+                it.SubItems.Add(SpecialEffectText(sp, 1));
+                it.SubItems.Add(eaten.ToString());
+                it.SubItems.Add(sp.Limit.ToString());
+                it.SubItems.Add(need > 0 ? need.ToString() : "满");
+                it.SubItems.Add(GetBagItemTotal(sp.ItemId).ToString());
+                if (need == 0) { it.ForeColor = Color.Gray; full++; }
+                foreach (var f in sp.Effects) { double v; left.TryGetValue(f.AttrId, out v); left[f.AttrId] = v + f.Value * need; }
+                lvSpecial.Items.Add(it);
+            }
+            lvSpecial.EndUpdate();
+            specialRefreshing = false;
+            string leftText = AttrSumText(new SortedDictionary<int, double>(left.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value)));
+            lblSpecial.Text = !has ? "" : string.Format("{0} 种，吃满 {1} 种。全部吃满还能加：{2}\r\n上限不吃道途【药力无穷】加成。", lvSpecial.Items.Count, full, leftText.Length > 0 ? leftText : "没有了");
+        }
+
+        // eat = true：按游戏吃丹的写法直接记次数和属性，不动背包；false：背包补到够吃满
+        private void FillSpecialPillsAndWrite(bool eat)
+        {
+            if (currentSlot == null) return;
+            var picked = lvSpecial.CheckedItems.Cast<ListViewItem>().Select(x => (SpecialPillInfo)x.Tag).ToList();
+            if (picked.Count == 0) { MessageBox.Show(this, "请先在列表里勾选没吃满的副产物。", "提示"); return; }
+            ReloadIfDiskChanged();
+            var rp = GetRefiningNode();
+            var c = GetCombatNode();
+            if (rp == null || c == null || GetBagItemsNode() == null) { MessageBox.Show(this, "存档里没找到炼丹或背包数据。", "错误"); return; }
+
+            var todo = new List<KeyValuePair<SpecialPillInfo, long>>();
+            foreach (var sp in picked)
+            {
+                long n = sp.Limit - SpecialPillEaten(sp) - (eat ? 0 : GetBagItemTotal(sp.ItemId));
+                if (n > 0) todo.Add(new KeyValuePair<SpecialPillInfo, long>(sp, n));
+            }
+            if (todo.Count == 0) { MessageBox.Show(this, eat ? "勾选的都已经吃满了。" : "背包里的数量已经够把勾选的吃满了，不用再加。", "提示"); return; }
+
+            var total = new SortedDictionary<int, double>();
+            foreach (var t in todo) foreach (var f in t.Key.Effects) { double v; total.TryGetValue(f.AttrId, out v); total[f.AttrId] = v + f.Value * t.Value; }
+            string lines = string.Join("\r\n", todo.Select(t => string.Format("  · {0} ×{1}{2}", t.Key.Name, t.Value, eat ? "：" + SpecialEffectText(t.Key, t.Value) : "")));
+            var extras = todo.Where(t => t.Key.Extra.Length > 0).Select(t => t.Key.Name + "（" + t.Key.Extra + "）").ToList();
+            string msg = eat
+                ? string.Format("直接把下面 {0} 种副产物记成吃满：\r\n\r\n{1}\r\n\r\n合计：{2}\r\n\r\n背包里已有的不会消耗，但吃满后就不能再吃了。{3}\r\n\r\n确定吗？", todo.Count, lines, AttrSumText(total),
+                    extras.Count > 0 ? "\r\n只写永久属性，不加这些附带效果：" + string.Join("、", extras) + "。想要就改用「把缺的加到背包」，进游戏自己吃。" : "")
+                : string.Format("把下面 {0} 种副产物加到背包（已扣掉背包里现有的，刚好够吃满）：\r\n\r\n{1}\r\n\r\n确定吗？", todo.Count, lines);
+            if (MessageBox.Show(this, msg, eat ? "直接吃满" : "加到背包", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            foreach (var t in todo)
+                if (eat) EatSpecialPillOnAst(rp, c, t.Key, t.Value); else AddSpecialPillToBagOnAst(t.Key, t.Value);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            RefreshBagListView();
+            RefreshPillUse();
+            lblStatus.Text = eat
+                ? string.Format("✅ 已把 {0} 种奇遇副产物直接吃满（{1}），并写入 [{2}]。", todo.Count, AttrSumText(total), currentSlot.SlotName)
+                : string.Format("✅ 已把 {0} 种奇遇副产物（共 {1} 颗）加到背包，并写入 [{2}]。", todo.Count, todo.Sum(t => t.Value), currentSlot.SlotName);
+        }
+
+        private void EatSpecialPillOnAst(MsgPackNode rp, MsgPackNode combat, SpecialPillInfo sp, long times)
+        {
+            var use = rp.GetMapValue("rp_pill_use_count");
+            if (use == null || use.Kind != MsgPackKind.Map) { use = MsgPackNode.CreateMap(); rp.SetMapValue("rp_pill_use_count", use); }
+            var old = use.GetMapValueByInt(sp.ItemId);
+            // 丹药类：游戏取「记录次数」和「属性记录数」的较大者，两边各加 times；普通物品类补齐到同一个数
+            long recorded = sp.RecipeId > 0 ? Math.Max(0, old != null ? old.AsInt64(0) : 0) : SpecialPillEaten(sp);
+            SetIntKeyValue(use, sp.ItemId, MsgPackNode.CreateInt(recorded + times));
+
+            var pa = combat.GetMapValue("permanent_attrs");
+            if (pa == null || pa.Kind != MsgPackKind.Map) { pa = MsgPackNode.CreateMap(); combat.SetMapValue("permanent_attrs", pa); }
+            var acc = rp.GetMapValue("rp_perm_attr_accumulated");
+            if (acc == null || acc.Kind != MsgPackKind.Map) { acc = MsgPackNode.CreateMap(); rp.SetMapValue("rp_perm_attr_accumulated", acc); }
+            for (long i = 0; i < times; i++)
+            {
+                string inst = (sp.RecipeId > 0 ? "pill:0:" : "item:0:") + Guid.NewGuid().ToString("N");
+                foreach (var f in sp.Effects)
+                {
+                    var list = pa.GetMapValueByInt(f.AttrId);
+                    if (list == null || list.Kind != MsgPackKind.Array) { list = MsgPackNode.CreateArray(); SetIntKeyValue(pa, f.AttrId, list); }
+                    var e = MsgPackNode.CreateArray(new List<MsgPackNode>
+                    {
+                        MsgPackNode.CreateInt(sp.RecipeId > 0 ? 1 : 5), MsgPackNode.CreateString(SpecialSourceKey(sp, f.Index)), MsgPackNode.CreateString(inst),
+                        MsgPackNode.CreateInt(f.AttrId), MsgPackNode.CreateFloat((float)f.Value), MsgPackNode.CreateInt(DateTime.UtcNow.Ticks), MsgPackNode.CreateString(sp.Name)
+                    });
+                    e.Parent = list; list.ArrayItems.Add(e); list.MarkModified();
+                    if (sp.RecipeId > 0)   // 丹药累计只统计丹药类
+                    {
+                        var a = acc.GetMapValueByInt(f.AttrId);
+                        SetIntKeyValue(acc, f.AttrId, MsgPackNode.CreateFloat((float)((a != null ? a.AsDouble(0) : 0) + f.Value)));
+                    }
+                }
+            }
+        }
+
+        private void AddSpecialPillToBagOnAst(SpecialPillInfo sp, long count)
+        {
+            var info = GameDatabase.Items[sp.ItemId];
+            foreach (var cell in GetBagItemsNode().ArrayItems)   // 先补进已有的那一格
+            {
+                if (cell.Kind != MsgPackKind.Array || cell.ArrayItems == null || cell.ArrayItems.Count < 2 || cell.ArrayItems[1].Kind != MsgPackKind.Map) continue;
+                var idn = cell.ArrayItems[1].GetMapValue("item_id");
+                var cnt = cell.ArrayItems[1].GetMapValue("count");
+                if (idn == null || cnt == null || idn.AsInt32(0) != sp.ItemId) continue;
+                long put = Math.Min(count, info.MaxPerGrid - cnt.AsInt64(0));
+                if (put > 0) { cnt.SetIntValue(cnt.AsInt64(0) + put); count -= put; }
+                if (count == 0) return;
+            }
+            AppendNewStacks(info, count, 1);
+        }
+
+        // ---- 属性丹「当作没吃过」 ----
+        // 每吃一颗属性丹，游戏记三处：refining_pills.rp_pill_use_count（次数）、refining_pills.rp_perm_attr_accumulated（按属性累计）、
+        // combat.permanent_attrs[属性] 里一条 [1, "recipe:丹方ID:main:0", "pill:…", 属性, 数值, 时间, 丹名]。三处一起清才算没吃过。
+        private Button btnPurge1, btnPurgeAll;
+
+        // permanent_attrs 里由丹药加的一条 → 丹方 ID；不是丹药加的返回 0
+        private static int PillRecipeOfPermEntry(MsgPackNode e)
+        {
+            if (e == null || e.Kind != MsgPackKind.Array || e.ArrayItems == null || e.ArrayItems.Count < 5) return 0;
+            if (e.ArrayItems[0].AsInt32(0) != 1 || e.ArrayItems[1].Kind != MsgPackKind.String) return 0;
+            var ps = e.ArrayItems[1].StrVal.Split(':');
+            int id;
+            return ps.Length >= 2 && ps[0] == "recipe" && int.TryParse(ps[1], out id) ? id : 0;
+        }
+
+        // 有永久属性记录的丹方 → 条数
+        private Dictionary<int, int> CountPillPermEntries()
+        {
+            var res = new Dictionary<int, int>();
+            var c = GetCombatNode();
+            var pa = c != null ? c.GetMapValue("permanent_attrs") : null;
+            if (pa == null || pa.Kind != MsgPackKind.Map) return res;
+            foreach (var kv in pa.MapEntries)
+            {
+                if (kv.Value.Kind != MsgPackKind.Array || kv.Value.ArrayItems == null) continue;
+                foreach (var e in kv.Value.ArrayItems)
+                {
+                    int id = PillRecipeOfPermEntry(e), n;
+                    if (id > 0) { res.TryGetValue(id, out n); res[id] = n + 1; }
+                }
+            }
+            return res;
+        }
+
+        // 这些丹方一共加了多少永久属性（属性 ID → 合计）
+        private SortedDictionary<int, double> SumPillAttrs(HashSet<int> recipeIds)
+        {
+            var sum = new SortedDictionary<int, double>();
+            var c = GetCombatNode();
+            var pa = c != null ? c.GetMapValue("permanent_attrs") : null;
+            if (pa == null || pa.Kind != MsgPackKind.Map) return sum;
+            foreach (var kv in pa.MapEntries)
+            {
+                if (kv.Value.Kind != MsgPackKind.Array || kv.Value.ArrayItems == null) continue;
+                double v = 0; int n = 0;
+                foreach (var e in kv.Value.ArrayItems) if (recipeIds.Contains(PillRecipeOfPermEntry(e))) { v += e.ArrayItems[4].AsDouble(0); n++; }
+                if (n > 0) sum[kv.Key.AsInt32(0)] = v;
+            }
+            return sum;
+        }
+
+        private static string AttrSumText(SortedDictionary<int, double> sum)
+        {
+            return string.Join("，", sum.Select(kv => PercentAttrs.Contains(kv.Key) ? string.Format("{0} +{1:0.##}%", GameDatabase.AttrName(kv.Key), kv.Value * 100)
+                : string.Format("{0} +{1:0.##}", GameDatabase.AttrName(kv.Key), kv.Value)));
+        }
+
+        // 从内存里的存档清掉这些属性丹（不写盘），返回删掉的属性记录条数
+        private int PurgeAttributePillsOnAst(List<PillRecipeInfo> recipes)
+        {
+            var rids = new HashSet<int>(recipes.Select(r => r.Id));
+            var iids = new HashSet<int>(recipes.Select(r => r.ItemId));
+            var rp = GetRefiningNode();
+            var c = GetCombatNode();
+            var removed = SumPillAttrs(rids);
+            // 当前生命 / 灵力单独存着，上限降了要按比例一起降，免得超过新上限
+            double hpMax = AttrTotal(4), mpMax = AttrTotal(22);
+            int n = 0;
+            var pa = c != null ? c.GetMapValue("permanent_attrs") : null;
+            if (pa != null && pa.Kind == MsgPackKind.Map)
+                foreach (var kv in pa.MapEntries)
+                {
+                    if (kv.Value.Kind != MsgPackKind.Array || kv.Value.ArrayItems == null) continue;
+                    int k = kv.Value.ArrayItems.RemoveAll(e => rids.Contains(PillRecipeOfPermEntry(e)));
+                    if (k > 0) { n += k; kv.Value.MarkModified(); }
+                }
+            var acc = rp != null ? rp.GetMapValue("rp_perm_attr_accumulated") : null;
+            if (acc != null && acc.Kind == MsgPackKind.Map)
+                foreach (var kv in removed)
+                {
+                    var a = acc.GetMapValueByInt(kv.Key);
+                    if (a != null) SetIntKeyValue(acc, kv.Key, MsgPackNode.CreateFloat((float)Math.Max(0, a.AsDouble(0) - kv.Value)));
+                }
+            var use = rp != null ? rp.GetMapValue("rp_pill_use_count") : null;
+            if (use != null && use.Kind == MsgPackKind.Map && use.MapEntries.RemoveAll(kv => iids.Contains(kv.Key.AsInt32(0))) > 0) use.MarkModified();
+            ScaleCurrentVital(1, hpMax, AttrTotal(4));
+            ScaleCurrentVital(25, mpMax, AttrTotal(22));
+            return n;
+        }
+
+        private double AttrTotal(int attrId) { var b = GetAttrBreakdown(attrId); return b != null ? b.Sum() : 0; }
+
+        private void ScaleCurrentVital(int curAttrId, double oldMax, double newMax)
+        {
+            if (oldMax <= 0 || newMax <= 0 || newMax >= oldMax) return;
+            var c = GetCombatNode();
+            var b = c != null ? c.GetMapValue("base_attrs") : null;
+            var cur = b != null ? b.GetMapValueByInt(curAttrId) : null;
+            if (cur != null) SetIntKeyValue(b, curAttrId, MsgPackNode.CreateFloat((float)Math.Max(1, Math.Floor(cur.AsDouble(0) * newMax / oldMax))));
+        }
+
+        private void PurgeAttributePillsAndWrite(bool all)
+        {
+            if (currentSlot == null) return;
+            var ids = new HashSet<int>((all ? lvPillUse.Items.Cast<ListViewItem>() : lvPillUse.SelectedItems.Cast<ListViewItem>()).Select(it => (int)it.Tag));
+            if (ids.Count == 0) { MessageBox.Show(this, all ? "没有服用记录。" : "请先选中要清除的属性丹（可按住 Ctrl 多选）。", "提示"); return; }
+            ReloadIfDiskChanged();
+            var list = PillDatabase.Recipes.Where(r => ids.Contains(r.ItemId) && PillDatabase.IsAttributePill(r)).ToList();
+            // 「全部」不含奇遇丹：很难再得到，各品级加的属性也一样，清了只会变弱；要清就单独选中
+            int skippedQiyu = all ? list.RemoveAll(r => r.Source == "奇遇获得") : 0;
+            if (list.Count == 0) { MessageBox.Show(this, "选中的都不是属性丹。这个功能只清属性丹，突破丹等请用「只重置次数」。", "提示"); return; }
+            var lines = list.Select(r => string.Format("  · {0}：{1}", r.Name, AttrSumText(SumPillAttrs(new HashSet<int> { r.Id })))).ToList();
+            var total = SumPillAttrs(new HashSet<int>(list.Select(r => r.Id)));
+            if (MessageBox.Show(this, string.Format("把下面 {0} 种属性丹当作没吃过：服用次数清零，并扣掉它们加的永久属性。\r\n\r\n{1}\r\n\r\n合计扣掉：{2}\r\n（重新吃之前角色会变弱。果子、突破材料等其它来源的属性不动。）{3}\r\n\r\n确定吗？",
+                list.Count, string.Join("\r\n", lines), AttrSumText(total).Replace("+", ""),
+                skippedQiyu > 0 ? string.Format("\r\n\r\n另有 {0} 种奇遇丹没有包含（很难再得到，品级高低效果也一样）；真要清，请在列表里单独选中。", skippedQiyu) : ""), "确认清除属性丹效果", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            int n = PurgeAttributePillsOnAst(list);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshDaoTabUI();
+            RefreshPillUse();
+            lblStatus.Text = string.Format("✅ 已把 {0} 种属性丹当作没吃过（扣掉 {1} 条属性：{2}），并写入 [{3}]。", list.Count, n, AttrSumText(total).Replace("+", ""), currentSlot.SlotName);
         }
 
         private void ResetPillUseAndWrite(bool all)
@@ -9119,10 +9549,10 @@ namespace WorldApartSaveEditor
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";
-        public const long TargetSteamBuild = 27613939;
-        public const string TargetGameDate = "2026-12-23";
+        public const long TargetSteamBuild = 27700988;
+        public const string TargetGameDate = "2026-12-27";
         public const string TargetSaveVersion = "2.0.0";
-        public const long TargetContentVersion = 7;   // Build 27613939 新存档实测为 7
+        public const long TargetContentVersion = 8;   // Build 27700988 新存档实测为 8
 
         private long installedSteamBuild = -1;
         private string installedGameDate = "";

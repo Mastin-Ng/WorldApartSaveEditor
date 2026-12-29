@@ -1,5 +1,8 @@
-# item_db.tsv: id, 名称, 类型id, 类型名, 背包名, 品质, 每格上限, 可添加, 描述, 存档格式, 参数
+# item_db.tsv: id, 名称, 类型id, 类型名, 背包名, 品质, 每格上限, 可添加, 描述, 存档格式, 参数, 境界, 阶数
 #   可添加：0 不可添加 / 1 已验证 / 2 未验证 / 3 任务物品 —— 人工整理的，旧表里有的沿用旧值，新物品按规则推断
+#   境界：tbitem.cultivateRealm（0 无 / 1 炼气 … 5 化神，游戏提示框显示的就是它）
+#   阶数：丹药 = 丹方 tier，药材 / 妖丹 = tbpillherb.tier，功法心法书 = skill_tier；其余没有单独阶数的 = 境界
+#         （丹药、药材的阶数多半比境界高一级，不能拿境界代替）
 #   存档格式：0 普通 / 2 法宝(未炼制) / 3 丹药 / 4 璞石 / 5 功法心法书
 import sys
 from common import *
@@ -13,6 +16,14 @@ skills = {r['id']: r for r in T('tbskill')}
 passives = {r['id']: r for r in T('tbpassiveskill')}
 recipes = {}
 for r in T('tbpillrecipe'): recipes.setdefault(r['item_id'], r)
+
+herb_tier = {r['item_id']: r['tier'] for r in T('tbpillherb')}
+def item_tier(r, fmt, params):
+    i = r['id']
+    if i in recipes: return recipes[i]['tier']
+    if i in herb_tier: return herb_tier[i]
+    if fmt == 5 and params: return int(params.split(',')[3])
+    return r['cultivateRealm']
 
 def effs(lst):
     return ';'.join(f"{e['type']}:{','.join(num(v) for v in e['values'])}" if e['values'] else f"{e['type']}:" for e in lst)
@@ -68,7 +79,8 @@ for r in T('tbitem'):
     if o: addable = o[7]; stats['kept'] += 1
     else: addable = str(guess_addable(r, fmt, params)); stats['new'] += 1
     rows.append([str(i), clean(r['itemName']), str(t), clean(ty.get('typeName', '')), bags.get(ty.get('bagType'), ''),
-                 str(r['quality']), str(r['maxCntPerGrid']), addable, clean(r['itemDesc']).replace('\\n', ' '), str(fmt), params])
+                 str(r['quality']), str(r['maxCntPerGrid']), addable, clean(r['itemDesc']).replace('\\n', ' '), str(fmt), params,
+                 str(r['cultivateRealm']), str(item_tier(r, fmt, params))])
 rows.sort(key=lambda x: int(x[0]))
 write(f'{OUT}/item_db.tsv', rows)
 print(stats)
