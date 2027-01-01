@@ -96,7 +96,7 @@ namespace WorldApartSaveEditor
             SortKey.KnowAll("凡品·绿", "良品·蓝", "上品·紫", "极品·金", "仙品·红");
             SortKey.KnowAll("未炼制", "凡阶", "玄阶", "地阶", "天阶", "神阶");
             SortKey.Know("白", -4); SortKey.Know("绿", -3); SortKey.Know("蓝", -2); SortKey.Know("紫", -1); SortKey.Know("橙", 1); SortKey.Know("红", 10);   // 「金」既是品质也是五行，这样排两边都对
-            SortKey.KnowAll("进行中", "可接", "条件未到", "已完成", "没有来源");
+            SortKey.KnowAll("进行中", "待继续", "可接", "条件未到", "已错过", "已完成", "没有来源");
             SortKey.KnowAll("凡品", "良品", "上品", "极品", "仙品");
             SortKey.Know("玄品", 1); SortKey.Know("地品", 2); SortKey.Know("天品", 3);   // 灵宠品质：凡 玄 地 天
             for (int i = 0; i <= 3; i++) SortKey.Know(MiscDatabase.PetRankName(i), i);
@@ -159,6 +159,7 @@ namespace WorldApartSaveEditor
             // ---------- 页面 ----------
             mainTabs = new HeadlessTabs();
             var pOver = overviewPage = AddPage("开始", "总览", "这个存档现在的情况，以及有哪些事可以处理");
+            var pQuest = AddPage("开始", "任务进度", "主线、支线、红尘和奇遇做到哪了，没做的去哪里接（只看，不改存档）");
             var pHelp = AddPage("开始", "使用教程", "上手、找东西、安全须知和常见问题");
             var pNpc = npcTabPage = AddPage("人物", "NPC 编辑", "天赋、好感、境界、寿元、复活和修炼修复");
             var pComp = AddPage("人物", "同道 · 道侣 · 洞府", "结为同道、结缘、安排住客，批量满好感");
@@ -178,6 +179,7 @@ namespace WorldApartSaveEditor
             var pCmp = AddPage("其他", "存档对比", "找出两个存档之间哪里不一样");
             var pDonate = AddPage("其他", "支持作者", "修改器免费使用，觉得好用可以请作者喝杯茶");
 
+            BuildQuestTab(pQuest);
             BuildNpcTab(pNpc);
             BuildCompanionTab(pComp);
             BuildTalentDexTab(pDex);
@@ -196,8 +198,11 @@ namespace WorldApartSaveEditor
             BuildCompareTab(pCmp);
             BuildDonateTab(pDonate);
             BuildHelpTab(pHelp);
-            BuildOverviewTab(pOver, pComp, pLearn, pSup, pRecipe);
+            BuildOverviewTab(pOver, pQuest, pComp, pLearn, pSup, pRecipe);
 
+            Func("任务进度 / 完成预览图", "主线 支线 红尘 剧情 章节 没做 漏做 去哪接 领取任务", pQuest, 0);
+            Func("奇遇进度", "随机事件 窃穹卷 徒弟 机缘 地点", pQuest, 0);
+            Func("任务列表", "筛选 排序 可接 已错过", pQuest, 1);
             Func("NPC 天赋 / 好感", "天赋槽 解锁 换天赋 满好感", pNpc);
             Func("NPC 境界 / 寿元", "突破 筑基 结丹", pNpc, 1);
             Func("复活 NPC", "已故 死亡 去世", pNpc, 2);
@@ -334,15 +339,17 @@ namespace WorldApartSaveEditor
         // =========================================================================
         private WrapLabel lblOverview;
         private Card cardOverview;
-        private Tile tileStuck, tileDead, tileRecipe, tileSpecial, tileFruit, tilePill, tileSkill, tileSupport;
+        private Tile tileQuest, tileEvent, tileStuck, tileDead, tileRecipe, tileSpecial, tileFruit, tilePill, tileSkill, tileSupport;
 
-        private void BuildOverviewTab(TabPage tab, TabPage pComp, TabPage pLearn, TabPage pSup, TabPage pRecipe)
+        private void BuildOverviewTab(TabPage tab, TabPage pQuest, TabPage pComp, TabPage pLearn, TabPage pSup, TabPage pRecipe)
         {
             var pg = new ScrollPage();
             cardOverview = new Card("当前存档");
             lblOverview = Ui.Info("还没有加载存档。请在右上角选一个存档。");
             cardOverview.Add(lblOverview);
 
+            tileQuest = new Tile("主线 · 支线 · 红尘", () => Go(pQuest, 0));
+            tileEvent = new Tile("奇遇", () => { barQuest.ClearAll(); barQuest.Set("分类", "奇遇"); Go(pQuest, 1); });
             tileStuck = new Tile("修炼卡住的 NPC", () => { barNpc.ClearAll(); chkOnlyStuck.Checked = true; Go(npcTabPage, 2); });
             tileDead = new Tile("已故的 NPC", () => { barNpc.ClearAll(); chkOnlyDead.Checked = true; Go(npcTabPage, 2); });
             tileFruit = new Tile("属性果实", () => Go(pSup, 0));
@@ -351,7 +358,7 @@ namespace WorldApartSaveEditor
             tileRecipe = new Tile("没收录的丹方", () => { cmbRecipeFilter.SelectedIndex = 2; Go(pRecipe, -1); });
             tileSkill = new Tile("没学的功法心法", () => { barLearn.ClearAll(); barLearn.Set("状态", "未学"); Go(pLearn, 0); });
             tileSupport = new Tile("没学的辅助功法", () => { barSupport.ClearAll(); barSupport.Set("状态", "未学"); Go(pLearn, 1); });
-            var tiles = new Columns(220, 4) { EqualRows = true }.Add(tileFruit, tileSpecial, tilePill, tileRecipe, tileStuck, tileDead, tileSkill, tileSupport);
+            var tiles = new Columns(220, 4) { EqualRows = true }.Add(tileQuest, tileEvent, tileFruit, tileSpecial, tilePill, tileRecipe, tileStuck, tileDead, tileSkill, tileSupport);
 
             var how = new Card("怎么用");
             how.Add(Ui.Info("① 关掉游戏　② 在右上角选好存档（推荐手动存档）　③ 在左侧找到功能，改完点绿色按钮，马上写入并自动备份　④ 进游戏读这个档"),
@@ -372,6 +379,16 @@ namespace WorldApartSaveEditor
             int allies = ReadIdList(ally != null ? ally.GetMapValue("npc_ids") : null).Count, cap = GetDaoAllyCapacity();
             lblOverview.Text = string.Format("存档 {0}　·　游戏时间 {1}　·　存于 {2}\r\n灵石 {3:N0}　·　宗门 {4}　·　同道 {5} / {6}　·　存档里有 {7} 名 NPC",
                 currentSlot.SlotName, currentSlot.GameTimeText, currentSlot.SaveTimeText, GetBagItemTotal(50000), sid > 0 ? SectNameOf(sid) : "散修", allies, cap > 0 ? cap.ToString() : "?", saveNpcMap.Count);
+
+            var qs = QuestDatabase.Lines.Select(q => new { q.Category, State = QuestLineState(q) }).ToList();
+            Action<Tile, bool> quest = (t, ev) =>
+            {
+                var l = qs.Where(x => (x.Category == "奇遇") == ev).Select(x => x.State).ToList();
+                int can = l.Count(x => x == "可接"), now = l.Count(x => x == "进行中" || x == "待继续"), miss0 = l.Count(x => x == "已错过"), d = l.Count(x => x == "已完成");
+                string note = string.Join("，", new[] { now > 0 ? now + " 条正在做" : null, can > 0 ? can + " 条现在能接" : null, miss0 > 0 ? miss0 + " 条已错过" : null }.Where(x => x != null));
+                t.Set(d + " / " + l.Count, note != "" ? note : d == l.Count ? "全部做完了" : "剩下的条件还没到", can + now > 0);
+            };
+            quest(tileQuest, false); quest(tileEvent, true);
 
             int stuck = StuckNpcIds().Count, dead = saveNpcMap.Keys.Count(id => GetNpcWorldStatus(id) == NpcWorldStatusDead);
             tileStuck.Set(stuck + " 人", stuck > 0 ? "吃不了丹药、传功会失败，可以一键修复" : "没有发现，都正常", stuck > 0);
@@ -987,6 +1004,275 @@ namespace WorldApartSaveEditor
         }
 
         // =========================================================================
+        // 任务进度：主线、支线、红尘、奇遇（只读）
+        // =========================================================================
+        private SmartList lvQuests, lvQuestSteps;
+        private FilterBar barQuest;
+        private WrapLabel lblQuestTitle, lblQuestState, lblQuestNow, lblQuestWhere, lblQuestHow, lblQuestPrereq, lblQuestNpc, lblQuestStepNote;
+        private Card cardQuestNow, cardQuestHow, cardQuestSteps;
+        private HRow questLegend;
+        private readonly Dictionary<string, Card> questCards = new Dictionary<string, Card>();
+        private readonly Dictionary<string, ProgressMap> questMaps = new Dictionary<string, ProgressMap>();
+        private readonly Dictionary<string, Label> questLegends = new Dictionary<string, Label>();
+        private QuestLineInfo shownQuest;
+        private bool questPicking;
+
+        private void BuildQuestTab(TabPage tab)
+        {
+            // ---- 预览图 ----
+            var map = new ScrollPage(); map.Body.Padding = new Padding(0, 0, 6, 8); map.Body.Gap = 10;
+            questLegend = new HRow { Gap = 6 };
+            foreach (var s in ProgressMap.States)
+            {
+                Color fill, border, ink; ProgressMap.Colors(s, out fill, out border, out ink);
+                var l = new Label { Text = s, AutoSize = true, BackColor = fill, ForeColor = ink, Font = Ui.SmallBold, Padding = new Padding(6, 3, 6, 3), UseMnemonic = false };
+                questLegends[s] = l; questLegend.Add(l);
+            }
+            map.Add(questLegend, Ui.Note("点一格，右边会显示去哪里接、条件满足没有、做到哪一步。"));
+            foreach (var c in QuestDatabase.Categories)
+            {
+                var pm = new ProgressMap { Linked = c == "主线", CellWidth = c == "主线" ? 168 : 140 };
+                pm.Picked += t => PickQuest((QuestLineInfo)t);
+                var card = new Card(c); card.Add(pm);
+                questMaps[c] = pm; questCards[c] = card;
+                map.Add(card);
+            }
+
+            // ---- 列表 ----
+            lvQuests = new SmartList("分类:56", "分组:72", "任务:190", "人物:84", "状态:80#", "在哪接:150*");
+            lvQuests.SelectedIndexChanged += (s, e) => { if (!questPicking && lvQuests.SelectedItems.Count > 0) ShowQuest((QuestLineInfo)lvQuests.SelectedItems[0].Tag); };
+            barQuest = new FilterBar(lvQuests, "搜任务、人物、地点", 190).By("分类", 0).By("分组", 1).By("状态", 4);
+            CheckBox undone; barQuest.Toggle("只看没做完的", it => it.SubItems[4].Text != "已完成", out undone);
+            barQuest.ExtraText = it => string.Join(" ", ((QuestLineInfo)it.Tag).Steps.Select(x => x.Name));
+            var list = ListCard(lvQuests, barQuest, Ui.Note("也能搜任务里每一步的名字。入宗和晋升任务不在这里（一次只能在一个宗门），委托、日常类的小任务也不算。"));
+
+            var tabs = new HeadlessTabs();
+            var p1 = new TabPage("预览图") { BackColor = Ui.Page, Padding = new Padding(0) }; Put(p1, map);
+            var p2 = new TabPage("列表") { BackColor = Ui.Page, Padding = new Padding(0) }; Put(p2, list);
+            tabs.TabPages.Add(p1); tabs.TabPages.Add(p2);
+            var left = new Panel { BackColor = Ui.Page };
+            left.Controls.Add(tabs); left.Controls.Add(SubBar(tabs, 0));
+            subTabsOf[tab] = tabs;
+
+            // ---- 详情 ----
+            var pg = new ScrollPage(); pg.Body.Padding = new Padding(0, 0, 4, 8); pg.Body.Gap = 10;
+            lblQuestTitle = Ui.Head("点一条任务看详情"); lblQuestState = Ui.Info(); lblQuestState.Font = Ui.Bold;
+            cardQuestNow = new Card("现在做到") { Visible = false };
+            lblQuestNow = Ui.Info(); cardQuestNow.Add(lblQuestNow);
+            cardQuestHow = new Card("去哪里接") { Visible = false };
+            lblQuestWhere = Ui.Info(); lblQuestWhere.Font = Ui.Bold; lblQuestHow = Ui.Info(); lblQuestNpc = Ui.Note(""); lblQuestPrereq = Ui.Info();
+            cardQuestHow.Add(lblQuestWhere, lblQuestHow, lblQuestNpc, new WrapLabel { Text = "前置条件", Font = Ui.Small, ForeColor = Ui.Sub }, lblQuestPrereq);
+            lvQuestSteps = new SmartList("步骤:120", "进度:76#", "要做什么:200*") { Height = 330 };
+            lblQuestStepNote = Ui.Note("有些步骤是分支，看你怎么选，不一定都会出现。");
+            cardQuestSteps = new Card("任务步骤") { Visible = false };
+            cardQuestSteps.Add(lvQuestSteps, lblQuestStepNote);
+            pg.Add(lblQuestTitle, lblQuestState, cardQuestNow, cardQuestHow, cardQuestSteps);
+            tab.Controls.Add(new ListDetail(left, pg, 400));
+        }
+
+        // 正在做的步骤；对话选项分支（编号 = 步骤编号后面多一位）算在那一步上
+        private List<QuestStepInfo> ActiveSteps(QuestLineInfo q, HashSet<int> active)
+        {
+            return q.Steps.Where(s => active.Contains(s.Id) || s.Id < 100000 && active.Any(a => a >= 100000 && a < 1000000 && a / 10 == s.Id)).ToList();
+        }
+        private HashSet<int> ActiveQuestIds()
+        {
+            var set = new HashSet<int>();
+            var pm = GetPlayerModelNode();
+            var qc = pm != null ? pm.GetMapValue("questComponent") : null;
+            var qs = qc != null && qc.Kind == MsgPackKind.Map ? qc.GetMapValue("quests") : null;
+            if (qs == null || qs.Kind != MsgPackKind.Map) return set;
+            foreach (var kv in qs.MapEntries)
+            {
+                var st = kv.Value.Kind == MsgPackKind.Map ? kv.Value.GetMapValue("state") : null;
+                int v = st != null ? st.AsInt32(0) : 0;
+                if (v == 1 || v == 2) set.Add(kv.Key.AsInt32(0));
+            }
+            return set;
+        }
+
+        private string QuestLineState(QuestLineInfo q, HashSet<int> active = null)
+        {
+            if (q.Ends.Any(x => QuestState(x) >= 3)) return "已完成";
+            if (ActiveSteps(q, active ?? ActiveQuestIds()).Count > 0) return "进行中";
+            bool begun = q.Steps.Any(x => QuestState(x.Id) >= 3);
+            // 主线一章接一章：后面的章节已经开始，这一章就是做完了
+            if (q.Category == "主线" && QuestDatabase.Lines.SkipWhile(x => x != q).Skip(1).Any(x => x.Category == "主线" && x.Steps.Any(s => QuestState(s.Id) > 0))) return "已完成";
+            if (begun) return "待继续";
+            int r = GetPlayerRealm();
+            if (q.Realms.Count > 0 && r > q.Realms.Max()) return "已错过";
+            if (q.Realms.Count > 0 && !q.Realms.Contains(r)) return "条件未到";
+            if (q.Prereq.Split(';').Select(x => x.Split(':')).Any(x => x[0] == "choice" && QuestState(int.Parse(x[1])) == 0 && QuestState(int.Parse(x[2])) > 0)) return "已错过";   // 对话二选一，选了另一个
+            return QuestPrereqs(q).All(x => x.Key) ? "可接" : "条件未到";
+        }
+
+        // 前置条件逐条检查：满足没有 → 说明
+        private List<KeyValuePair<bool, string>> QuestPrereqs(QuestLineInfo q)
+        {
+            var list = new List<KeyValuePair<bool, string>>();
+            foreach (var all in q.Prereq.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                bool ok = false; var texts = new List<string>();
+                foreach (var one in all.Split('|')) { string t; if (CheckQuestPrereq(one, out t)) ok = true; texts.Add(t); }
+                list.Add(new KeyValuePair<bool, string>(ok, string.Join("，或者 ", texts)));
+            }
+            return list;
+        }
+        private bool CheckQuestPrereq(string one, out string text)
+        {
+            var p = one.Split(':');
+            if (p[0] == "quest")
+            {
+                int st = QuestState(int.Parse(p[1]));
+                text = "做完「" + p[2] + "」" + (st >= 3 ? "（已完成）" : st > 0 ? "（正在做）" : "（还没做）");
+                return st >= 3;
+            }
+            if (p[0] == "choice")
+            {
+                bool ok = QuestState(int.Parse(p[1])) > 0, other = QuestState(int.Parse(p[2])) > 0;
+                text = "主线里选过「" + p[3] + "」" + (ok ? "（选了）" : other ? "（当时选了另一个，这个存档遇不到了）" : "（还没选到）");
+                return ok;
+            }
+            if (p[0] == "disciple")
+            {
+                var pm = GetPlayerModelNode();
+                var ar = pm != null ? pm.GetMapValue("sect_disciple_archive") : null;
+                var ow = ar != null && ar.Kind == MsgPackKind.Map ? ar.GetMapValue("story_owners_by_tier") : null;
+                var v = ow != null && ow.Kind == MsgPackKind.Map ? ow.GetMapValueByInt(int.Parse(p[1])) : null;
+                int id = v != null ? v.AsInt32(0) : 0;
+                NpcConfigInfo cfg;
+                text = "已经收了徒弟" + (id > 0 ? "（" + (GameDatabase.Npcs.TryGetValue(id, out cfg) ? cfg.Name : "NPC " + id) + "）" : "（还没收）");
+                return id > 0;
+            }
+            if (p[0] == "favor")
+            {
+                int need = int.Parse(p[2]), cur = 0;
+                MsgPackNode npc;
+                if (saveNpcMap.TryGetValue(int.Parse(p[1]), out npc)) { var v = npc.GetMapValue("intimacy"); if (v != null) cur = v.AsInt32(0); }
+                text = string.Format("{0}好感到 {1}（现在 {2}）", p[3], need, cur);
+                return cur >= need;
+            }
+            if (p[0] == "month")
+            {
+                var r = p[1].Split('-'); int from = int.Parse(r[0]), to = int.Parse(r[r.Length - 1]);
+                var m = System.Text.RegularExpressions.Regex.Match(currentSlot != null ? currentSlot.GameTimeText ?? "" : "", @"(\d+)\s*月");
+                int cur = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                text = "游戏里的 " + (from == to ? from + " 月" : from + "～" + to + " 月") + "（现在 " + (cur > 0 ? cur + " 月" : "未知") + "）";
+                return cur >= from && cur <= to;
+            }
+            return CheckFruitPrereq(one, out text);
+        }
+
+        private void RefreshQuests()
+        {
+            if (lvQuests == null) return;
+            bool ready = currentSlot != null && GetPlayerModelNode() != null;
+            var active = ActiveQuestIds();
+            var states = new Dictionary<QuestLineInfo, string>();
+            if (ready) foreach (var q in QuestDatabase.Lines) states[q] = QuestLineState(q, active);
+            foreach (var s in ProgressMap.States) questLegends[s].Text = ProgressMap.Mark(s) + s + "  " + states.Values.Count(x => x == s);
+            questLegend.PerformLayout();
+            foreach (var c in QuestDatabase.Categories)
+            {
+                var all = states.Keys.Where(q => q.Category == c).ToList();
+                int done = all.Count(q => states[q] == "已完成");
+                questCards[c].Title = ready ? string.Format("{0}　{1} / {2}", c == "主线" ? "主线剧情" : c == "红尘" ? "红尘（人物感情线）" : c, done, all.Count) : c;
+                var map = questMaps[c];
+                map.Clear();
+                foreach (var g in all.GroupBy(q => q.Group))
+                    map.Add(g.Key, g.Select(q => new ProgressMap.Node { Text = q.Title, State = states[q], Tag = q }));
+                map.Done();
+            }
+            lvQuests.BeginUpdate();
+            lvQuests.Items.Clear();
+            foreach (var q in QuestDatabase.Lines)
+            {
+                if (!ready) break;
+                string s = states[q];
+                var it = new ListViewItem(q.Category) { Tag = q, ForeColor = s == "已完成" ? Ui.Sub : Ui.Ink };
+                it.SubItems.AddRange(new[] { q.Group, q.Title, q.Person, s, q.Where });
+                if (s == "进行中" || s == "待继续") it.BackColor = Color.FromArgb(255, 246, 228);
+                lvQuests.Items.Add(it);
+            }
+            lvQuests.EndUpdate();
+            if (!ready) return;
+            ShowQuest(shownQuest ?? states.Where(x => x.Value == "进行中").Select(x => x.Key).FirstOrDefault() ?? QuestDatabase.Lines[0]);
+        }
+
+        private void PickQuest(QuestLineInfo q)
+        {
+            questPicking = true;   // 列表里跟着选中同一条，不重复刷新详情
+            try { foreach (ListViewItem it in lvQuests.Items) if (it.Selected != (it.Tag == q)) { it.Selected = it.Tag == q; if (it.Selected && lvQuests.IsHandleCreated) it.EnsureVisible(); } }
+            finally { questPicking = false; }
+            ShowQuest(q);
+        }
+
+        private void ShowQuest(QuestLineInfo q)
+        {
+            shownQuest = q;
+            foreach (var m in questMaps.Values) m.Selected = q;
+            var active = ActiveQuestIds();
+            string state = QuestLineState(q, active);
+            bool done = state == "已完成", open = state == "可接" || state == "条件未到" || state == "已错过";
+            lblQuestTitle.Text = q.Title;
+            Color fill, border, ink; ProgressMap.Colors(state, out fill, out border, out ink);
+            lblQuestState.ForeColor = state == "可接" ? Ui.Accent : ink;
+            lblQuestState.Text = q.Category + "　·　" + q.Group + "　·　" + state + (q.Person != "" ? "　·　人物：" + q.Person : "");
+
+            // 现在做到哪
+            var now = ActiveSteps(q, active);
+            QuestStepInfo next = null;
+            if (state == "待继续") { int last = q.Steps.FindLastIndex(x => QuestState(x.Id) >= 3); if (last + 1 < q.Steps.Count) next = q.Steps[last + 1]; }
+            cardQuestNow.Visible = now.Count > 0 || state == "待继续";
+            if (now.Count > 0)
+                lblQuestNow.Text = string.Join("\r\n", now.Select(x => "「" + x.Name + "」" + (x.Goal != "" ? "\r\n" + x.Goal : "") + (x.NpcId > 0 && saveNpcMap.ContainsKey(x.NpcId) ? "\r\n" + NpcPlaceText(x.NpcId) : "")));
+            else if (state == "待继续")
+                lblQuestNow.Text = "做过一部分，现在手上没有这条线的任务。" + (next != null ? "\r\n下一步大概是「" + next.Name + "」" + (next.Trigger != "" ? "：" + next.Trigger : next.Goal != "" ? "：" + next.Goal : "") : "");
+
+            // 去哪接
+            cardQuestHow.Visible = true;
+            cardQuestHow.Title = done ? "当时在哪里接的" : open ? "去哪里接" : "这条线的起点";
+            lblQuestWhere.Text = q.Where == "自动" ? "不用找人，自动接到" : q.Where;
+            lblQuestHow.Text = q.How;
+            lblQuestNpc.Text = open && q.NpcId > 0 && q.Where != "自动" && saveNpcMap.ContainsKey(q.NpcId) ? NpcPlaceText(q.NpcId) : "";
+            var pre = QuestPrereqs(q);
+            if (q.Realms.Count > 0)
+            {
+                int r = GetPlayerRealm(); bool ok = q.Realms.Contains(r);
+                pre.Insert(0, new KeyValuePair<bool, string>(ok, "只有" + string.Join("、", q.Realms.Where(x => MiscDatabase.Realms.ContainsKey(x)).Select(RealmNameOf)) + "能接（现在 " + RealmNameOf(r) + "）" + (state == "已错过" ? "。境界已经过了，这个存档接不到了" : "")));
+            }
+            lblQuestPrereq.Text = pre.Count == 0 ? "没有前置条件" : done ? string.Join("\r\n", pre.Select(x => "· " + System.Text.RegularExpressions.Regex.Replace(x.Value, "（[^（）]*）", ""))) : string.Join("\r\n", pre.Select(x => (x.Key ? "✔ " : "✘ ") + x.Value));
+            lblQuestPrereq.ForeColor = done || !open ? Ui.InfoInk : pre.All(x => x.Key) ? Ui.Green : state == "已错过" ? Ui.Danger : Ui.Warn;
+
+            // 步骤
+            cardQuestSteps.Visible = q.Steps.Count > 1;
+            int nDone = 0;
+            lvQuestSteps.BeginUpdate();
+            lvQuestSteps.Items.Clear();
+            foreach (var s in q.Steps)
+            {
+                int st = QuestState(s.Id);
+                bool on = now.Contains(s);
+                if (st >= 3 && !on) nDone++;
+                var it = new ListViewItem(s.Name) { Tag = s.Id, ForeColor = (st >= 3 || done) && !on ? Ui.Sub : Ui.Ink };
+                it.SubItems.Add(on ? "进行中" : st >= 3 ? "已完成" : done ? "没走这条" : "—");
+                it.SubItems.Add(s.Goal);
+                if (on) it.BackColor = Color.FromArgb(255, 246, 228);
+                lvQuestSteps.Items.Add(it);
+            }
+            lvQuestSteps.EndUpdate();
+            lvQuestSteps.Height = Math.Min(330, 62 + q.Steps.Count * 31);
+            cardQuestSteps.Title = string.Format("任务步骤（做过 {0} / {1}）", nDone, q.Steps.Count);
+        }
+        private string NpcPlaceText(int npcId)
+        {
+            MsgPackNode n; string name = null;
+            NpcConfigInfo cfg; if (GameDatabase.Npcs.TryGetValue(npcId, out cfg)) name = cfg.Name;
+            if (name == null && saveNpcMap.TryGetValue(npcId, out n)) name = "对方";
+            return GetNpcWorldStatus(npcId) == NpcWorldStatusDead ? "⚠ " + name + "已故，可能要先到【NPC 编辑】复活。" : name + "现在在：" + GetNpcLocationText(npcId, 0);
+        }
+
+        // =========================================================================
         // 果实 · 副产物 · 属性丹
         // =========================================================================
         private SmartList lvFruits, lvFruitSteps;
@@ -1504,6 +1790,7 @@ namespace WorldApartSaveEditor
                 "只写一个存档", "只会写入右上角选中的那一个，不会动其他存档。",
                 "游戏开着时", "左下角会显示「游戏正在运行」，写入会先提醒；写完要马上在游戏里读取这个存档。" });
             sec("各页说明", new[] {
+                "任务进度", "主线、支线、红尘、奇遇做到哪了。蓝色的现在就能接，点一下看去哪里、找谁、选哪个选项；灰色的看右边还差什么条件；红色的是过了境界或当时选了别的分支，这个存档接不到了。这一页不改存档。",
                 "NPC 编辑", "天赋槽、好感（满好感 500）、境界和寿元。已故的标红，可以复活并恢复生前关系。某人吃不了丹药、开悟助道 / 传功点不了时，用「复活与修复」里的修炼结算修复。标「固定天赋」的槽位是游戏设定，不能更换。",
                 "同道 · 道侣 · 洞府", "同道有人数上限（炼气 3 / 筑基 5 / 结丹 10 / 元婴 15 / 化神 20），天赋要结为同道才生效；道侣是结缘关系。选【有专属结缘动画的女角色】能看进度和现在在哪；想看动画就只把好感写到 500，进游戏再结缘。",
                 "果实 · 副产物 · 属性丹", "属性果实：哪种果实由哪条任务给、前置条件你满足没有、做到了哪一步。奇遇副产物和属性丹：吃了几颗、上限多少，可以补到背包、直接吃满，或当作没吃过重新吃。",

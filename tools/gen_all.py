@@ -17,7 +17,8 @@ run('gen_items.py', OUT, os.path.join(REPO, 'item_db.tsv'))
 run('gen_npc.py', OUT)
 run('gen_misc.py', OUT)
 run('gen_pill.py', OUT, os.path.join(REPO, 'pill_db.tsv'))
-for name, k in [('attr', 1), ('talent', 1), ('daopath', 1), ('affix', 1), ('item', 1), ('npc', 1), ('misc', 2), ('pill', 2)]:
+run('gen_quest.py', OUT)
+for name, k in [('attr', 1), ('talent', 1), ('daopath', 1), ('affix', 1), ('item', 1), ('npc', 1), ('misc', 2), ('pill', 2), ('quest', 3)]:
     print(f'## {name}_db.tsv', flush=True)
     subprocess.call([py, os.path.join(HERE, 'cmp.py'), os.path.join(REPO, f'{name}_db.tsv'), os.path.join(OUT, f'{name}_db.tsv'), str(k)], cwd=HERE)
 print('## Program.cs 写死的常量', flush=True)

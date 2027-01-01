@@ -1247,6 +1247,98 @@ namespace WorldApartSaveEditor
         }
     }
 
+    // 完成预览图：按组排的小格子，颜色表示状态，点一格看详情
+    public class ProgressMap : Control, IMeasured
+    {
+        public class Node { public string Text; public string State; public object Tag; }
+        private class Band { public string Name; public List<Node> Nodes; }
+        private readonly List<Band> bands = new List<Band>();
+        private readonly Dictionary<Node, Rectangle> rects = new Dictionary<Node, Rectangle>();
+        private readonly ToolTip tip = new ToolTip();
+        private Node hover;
+        private object selected;
+        public int CellWidth = 150;
+        public bool Linked;   // 前后有顺序：格子之间连线
+        public event Action<object> Picked;
+        private const int CellHeight = 30, GapX = 12, GapY = 8, HeadH = 26, BandGap = 12;
+        public static readonly string[] States = { "已完成", "进行中", "待继续", "可接", "条件未到", "已错过" };
+        public ProgressMap()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Margin = new Padding(0); BackColor = Ui.CardBack;
+        }
+        public object Selected { get { return selected; } set { if (selected == value) return; selected = value; Invalidate(); } }
+        public IEnumerable<Node> Nodes { get { return bands.SelectMany(b => b.Nodes); } }
+        public void Clear() { bands.Clear(); hover = null; }
+        public void Add(string name, IEnumerable<Node> nodes) { bands.Add(new Band { Name = name, Nodes = nodes.ToList() }); }
+        public void Done() { Invalidate(); Ui.Reflow(this); }
+        // 填充、边框、文字
+        public static void Colors(string state, out Color fill, out Color border, out Color ink)
+        {
+            switch (state)
+            {
+                case "已完成": fill = Color.FromArgb(226, 243, 234); border = Color.FromArgb(150, 205, 176); ink = Ui.Green; return;
+                case "进行中": case "待继续": fill = Color.FromArgb(255, 240, 214); border = Color.FromArgb(226, 170, 92); ink = Ui.Warn; return;
+                case "可接": fill = Ui.Accent; border = Ui.Accent; ink = Color.White; return;
+                case "已错过": fill = Color.FromArgb(252, 236, 231); border = Color.FromArgb(226, 176, 162); ink = Ui.Danger; return;
+                default: fill = Color.FromArgb(245, 247, 250); border = Ui.Line; ink = Ui.Sub; return;
+            }
+        }
+        public static string Mark(string state) { switch (state) { case "已完成": return "✔ "; case "进行中": case "待继续": return "▶ "; case "已错过": return "✘ "; default: return ""; } }
+        private int Columns(int width) { return Math.Max(1, (width + GapX) / (CellWidth + GapX)); }
+        private int Place(int width)
+        {
+            rects.Clear();
+            int n = Columns(width), cw = (width - GapX * (n - 1)) / n, y = 0;
+            foreach (var b in bands)
+            {
+                y += HeadH;
+                for (int i = 0; i < b.Nodes.Count; i++) rects[b.Nodes[i]] = new Rectangle(i % n * (cw + GapX), y + i / n * (CellHeight + GapY), cw, CellHeight);
+                y += (b.Nodes.Count + n - 1) / n * (CellHeight + GapY) - GapY + BandGap;
+            }
+            return Math.Max(20, y - BandGap + 2);
+        }
+        public int HeightFor(int width) { return Place(width); }
+        private Node At(Point p) { foreach (var kv in rects) if (kv.Value.Contains(p)) return kv.Key; return null; }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            var n = At(e.Location);
+            if (n != hover) { hover = n; Cursor = n != null ? Cursors.Hand : Cursors.Default; tip.SetToolTip(this, n != null ? n.Text + "：" + n.State : ""); Invalidate(); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { hover = null; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { var n = At(e.Location); if (n != null && Picked != null) Picked(n.Tag); base.OnMouseDown(e); }
+        protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Place(Width);
+            var g = e.Graphics; g.Clear(BackColor);
+            foreach (var b in bands)
+            {
+                if (b.Nodes.Count == 0) continue;
+                int top = rects[b.Nodes[0]].Y - HeadH, done = b.Nodes.Count(x => x.State == "已完成");
+                string cnt = done + " / " + b.Nodes.Count;
+                TextRenderer.DrawText(g, b.Name, Ui.Bold, new Point(-3, top), Ui.Ink, TextFormatFlags.NoPrefix);
+                int x0 = TextRenderer.MeasureText(b.Name, Ui.Bold, Size.Empty, TextFormatFlags.NoPrefix).Width + 4;
+                var bar = new Rectangle(x0, top + 7, Math.Max(20, Math.Min(180, Width - x0 - 80)), 7);
+                Ui.FillRound(g, bar, 3, Ui.LineSoft, null);
+                if (done > 0) Ui.FillRound(g, new Rectangle(bar.X, bar.Y, Math.Max(8, bar.Width * done / b.Nodes.Count), bar.Height), 3, Ui.Green, null);
+                TextRenderer.DrawText(g, cnt, Ui.Small, new Point(bar.Right + 6, top + 1), Ui.Sub, TextFormatFlags.NoPrefix);
+                for (int i = 0; i < b.Nodes.Count; i++)
+                {
+                    var n = b.Nodes[i]; var r = rects[n];
+                    if (Linked && i + 1 < b.Nodes.Count && rects[b.Nodes[i + 1]].Y == r.Y)
+                        using (var p = new Pen(n.State == "已完成" ? Color.FromArgb(150, 205, 176) : Ui.Line, 2)) g.DrawLine(p, r.Right, r.Y + r.Height / 2, r.Right + GapX, r.Y + r.Height / 2);
+                    Color fill, border, ink; Colors(n.State, out fill, out border, out ink);
+                    bool sel = selected != null && n.Tag == selected;
+                    Ui.FillRound(g, r, 5, fill, sel || n == hover ? Ui.Ink : border);
+                    if (sel) Ui.FillRound(g, new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), 5, fill, Ui.Ink);
+                    TextRenderer.DrawText(g, Mark(n.State) + n.Text, n.State == "已完成" || n.State == "条件未到" ? Ui.Small : Ui.SmallBold, new Rectangle(r.X + 5, r.Y, r.Width - 8, r.Height), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+                }
+            }
+        }
+    }
+
     // 侧栏导航按钮
     public class NavBtn : Control
     {

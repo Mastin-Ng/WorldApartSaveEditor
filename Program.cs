@@ -952,6 +952,7 @@ namespace WorldApartSaveEditor
             LoadAffixes(ReadResourceLines(asm, "affix_db.tsv"));
             MiscDatabase.Load(ReadResourceLines(asm, "misc_db.tsv"));
             PillDatabase.Load(ReadResourceLines(asm, "pill_db.tsv"));
+            QuestDatabase.Load(ReadResourceLines(asm, "quest_db.tsv"));
             AttrNames.Clear();
             foreach (var line in ReadResourceLines(asm, "attr_db.tsv"))
             {
@@ -1354,6 +1355,41 @@ namespace WorldApartSaveEditor
         {
             var l = Layers.FirstOrDefault(x => x.Id == id);
             return l != null ? l.Name : ("第" + id + "层");
+        }
+    }
+
+    // =========================================================================
+    // 任务进度（quest_db.tsv，由 tools/gen_quest.py 生成）
+    // =========================================================================
+    public class QuestStepInfo { public int Id; public string Name; public string Goal; public int NpcId; public string Trigger; }
+    public class QuestLineInfo
+    {
+        public int Id; public string Category; public string Group; public string Title; public string Person; public int NpcId;
+        public List<int> Ends = new List<int>();      // 做完任意一个就算完成
+        public List<int> Realms = new List<int>();    // 只在这些境界能接（空 = 不限）
+        public string Prereq; public string Where; public string How;
+        public List<QuestStepInfo> Steps = new List<QuestStepInfo>();
+    }
+    public static class QuestDatabase
+    {
+        public static readonly string[] Categories = { "主线", "支线", "红尘", "奇遇" };
+        public static List<QuestLineInfo> Lines = new List<QuestLineInfo>();
+        private static List<int> Ids(string s) { return s.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList(); }
+        public static void Load(string[] lines)
+        {
+            Lines.Clear();
+            var by = new Dictionary<int, QuestLineInfo>();
+            foreach (var line in lines)
+            {
+                var p = line.Split('\t');
+                if (p[0] == "line" && p.Length >= 12)
+                {
+                    var q = new QuestLineInfo { Id = int.Parse(p[1]), Category = p[2], Group = p[3], Title = p[4], Person = p[5], NpcId = int.Parse(p[6]), Ends = Ids(p[7]), Realms = Ids(p[8]), Prereq = p[9], Where = p[10], How = p[11] };
+                    Lines.Add(q); by[q.Id] = q;
+                }
+                else if (p[0] == "step" && p.Length >= 7)
+                    by[int.Parse(p[1])].Steps.Add(new QuestStepInfo { Id = int.Parse(p[2]), Name = p[3], Goal = p[4].Replace("\\n", " "), NpcId = int.Parse(p[5]), Trigger = p[6] });
+            }
         }
     }
 
@@ -3215,6 +3251,7 @@ namespace WorldApartSaveEditor
             lblBagSummary.Text = items == null ? "当前背包：未找到背包数据" : string.Format("当前背包：{0} 格物品    灵石：{1:N0}", stacks, stones);
             RefreshSpecialPills();   // 列表里有背包数量
             RefreshFruits();
+            RefreshQuests();
         }
 
         private MsgPackNode FindBagStackByUid(long uid)
@@ -7639,7 +7676,7 @@ namespace WorldApartSaveEditor
         // 8.12 适配的游戏版本
         //   修改器的内置数据和存档格式是按下面这个游戏版本做的；游戏更新后可能需要更新修改器
         // =========================================================================
-        public const string AppVersion = "1.9.1";
+        public const string AppVersion = "1.9.2";
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";

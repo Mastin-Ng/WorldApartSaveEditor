@@ -19,7 +19,7 @@ venv\Scripts\pip install -r tools\requirements.txt
 
    会依次：
    - 从游戏 bundle 解出 Luban 配置表；
-   - 生成 8 个 tsv；
+   - 生成 9 个 tsv；
    - 和仓库里现有的逐行比对，列出新增、删除和改动；
    - 检查 Program.cs 里写死的常量。
 
@@ -48,6 +48,7 @@ venv\Scripts\pip install -r tools\requirements.txt
 | npc_db | tbnpcbasecfg 的 talent_slots + tbnpctalentrandompool | — |
 | misc_db | tbcultivaterealm / layer / phase、tbtown、tbsect、tbpilllevel、tbpillfurnace、tbalchemyprototype、tbpassiveskill、tbskill、tbalchemylevel、tbalchemytalent | — |
 | pill_db | tbpillrecipe、tbpilleffect、tbpilltalent | 丹方「来源提示 / 来源」：旧丹方沿用，新丹方按规则推断，并标【新版本，未核实】 |
+| quest_db | tbquest、tbrandomeventending、tbrandomeventseriesnode、tbdiscipleevent、tbspaceinteractui + tbinteractaction（奇遇地点） | gen_quest.py 里的 `MAIN` / `SIDE` / `LOVE`（章节划分、标题、结尾任务、怎么接）和 `HAND` / `MONTH`（不在交互点表里的奇遇） |
 
 ## 文件说明
 
