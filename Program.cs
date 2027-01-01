@@ -7639,14 +7639,14 @@ namespace WorldApartSaveEditor
         // 8.12 适配的游戏版本
         //   修改器的内置数据和存档格式是按下面这个游戏版本做的；游戏更新后可能需要更新修改器
         // =========================================================================
-        public const string AppVersion = "1.9";
+        public const string AppVersion = "1.9.1";
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";
-        public const long TargetSteamBuild = 27700988;
-        public const string TargetGameDate = "2026-12-27";
+        public const long TargetSteamBuild = 27815526;
+        public const string TargetGameDate = "2026-12-31";
         public const string TargetSaveVersion = "2.0.0";
-        public const long TargetContentVersion = 8;   // Build 27700988 新存档实测为 8
+        public const long TargetContentVersion = 9;   // Build 27815526 的 SaveMigrations 共 9 段（AtV9 只清理旧的段澹锋记录，字段结构和 8 相同）
 
         private long installedSteamBuild = -1;
         private string installedGameDate = "";

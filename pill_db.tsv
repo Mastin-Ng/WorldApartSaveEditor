@@ -216,7 +216,6 @@ permcap	117	300
 itemlimit	40126	10	2:1
 itemlimit	40127	10	3:1
 itemlimit	40128	10	21:1
-itemlimit	40311	1	2:3,3:3,21:3
 itemlimit	180209	10	4:40,2:6,3:3,21:3
 special	40053	残谱	1000068	10	0:2:1	
 special	40063	陈年灵酒	1000071	10	0:22:2	
