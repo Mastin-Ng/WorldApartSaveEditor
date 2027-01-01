@@ -2,6 +2,8 @@
 # 用法: LUBAN=<json目录> python gen_quest.py <输出目录>
 #   line, 线 id（第一个任务）, 分类, 分组, 标题, 人物, NPC id, 结尾任务,...（做完任意一个就算完成）, 能接的境界,...（空 = 不限）, 前置, 在哪接, 怎么接
 #   step, 线 id, 任务 id, 步骤名, 目标, 交给谁（NPC id）, 怎么触发
+# line 最后一列：奇遇所在场景 id（0 = 没有固定的点），用来判断地点关没关、把人送过去
+# 前置还有 sect:宗门:名字（不是这个宗门的弟子进不去）/ closed:说明（这个版本没开放）
 # 前置：「;」隔开的要全部满足，「|」隔开的满足一个就行。quest:任务:名字 / layer:层 / realm:境界 / favor:NPC:好感:名字 / explore:属性:等级 / town:城镇:声望 / month:月[-月]
 #   choice:任务:另一个选项的任务:名字（对话二选一，选了另一个就错过） / disciple:档（已收这一档的徒弟）
 import sys, re, json
@@ -55,10 +57,10 @@ def trigger(q):
     return ''
 
 rows, steps = [], []
-def add(start, cat, group, title, npc, ends, realms, pre, where, how, ids, who=None):
+def add(start, cat, group, title, npc, ends, realms, pre, where, how, ids, who=None, space=0):
     for i in [start, *ends, *ids]:
         if i not in quests: raise SystemExit(f'「{title}」里的任务 {i} 不在 tbquest 里了')
-    rows.append(['line', str(start), cat, group, title, who if who is not None else npcs.get(npc, ''), str(npc), ','.join(map(str, ends)), ','.join(map(str, realms)), pre, where, how])
+    rows.append(['line', str(start), cat, group, title, who if who is not None else npcs.get(npc, ''), str(npc), ','.join(map(str, ends)), ','.join(map(str, realms)), pre, where, how, str(space)])
     for i in ids:
         q = quests[i]
         goal = ' / '.join(x for x in (untag(clean(o['description'])) for o in q['objectives']) if x)
@@ -169,6 +171,19 @@ HAND = {   # 地点不在交互点表里的：前置, 在哪, 怎么遇到
 uis = {}
 for u in T('tbspaceinteractui'): uis.setdefault(u.get('interactActionId'), []).append(u)
 acts = [(a['id'], set(map(int, re.findall(r'\b\d{7,8}\b', json.dumps(a))))) for a in T('tbinteractaction')]
+def gates(i):   # 进这个场景的限制：只准某宗弟子进 / 地图入口没开放
+    out = []
+    for a in T('tbinteractaction'):
+        x, c = json.dumps(a['interactExpr'], ensure_ascii=False), json.dumps(a['openConditionExpr'], ensure_ascii=False)
+        if '"前往场景"' in x and re.search(r'"value": %d\b' % i, x) and '"宗门"' in c and '"等于"' in c:
+            n = int(re.findall(r'"value": (\d+)', c)[-1]); out.append(f'sect:{n}:{sects[n]}')
+    sid = spaces[i].get('stage_id')
+    if sid:
+        rooms = {r['space_id'] for d in T('tbstagedungeonmap') if d['id'] == sid for r in d['rooms']}
+        ps = [p for p in T('tbmappoi') if rooms & set(p.get('poiTypeParams') or [])]
+        if ps and all(p.get('showCond') == 99999 for p in ps):   # 99999 = 境界 ≥ 99，等于藏起来
+            out.append(f"closed:地图上的入口「{clean(ps[0]['showName'])}」开放（游戏现在的版本把它藏起来了，进不去）")
+    return out
 def ui_of(k):
     for aid, ids in acts:
         if k in ids and aid in uis: return uis[aid][0]
@@ -181,7 +196,7 @@ disciple = {d['quest_id']: d for d in T('tbdiscipleevent')}
 dis_by_id = {d['id']: d for d in disciple.values()}
 for k in sorted(events):
     if k in SUB: continue
-    s, ids, who, npc, realms = k, [k], '', 0, []
+    s, ids, who, npc, realms, space = k, [k], '', 0, [], 0
     grp = '各地奇遇'
     if k == 5010200: s, ids = 5010100, [5010100, 5010200]
     if k in disciple:
@@ -191,7 +206,8 @@ for k in sorted(events):
     elif k in series:
         n = series[k]; grp = '窃穹卷'; who = clean(n['npc_line'])
         pre = ';'.join([f"layer:{n['layer_req']}"] + [Q(i) for i in n['prereq_all']] + ([Q(*n['prereq_any'])] if n['prereq_any'] else []))
-        where, how = place(ui_of(k)['spaceId']), f"窃穹卷{tiers[n['tier']]}。" + (f"到这里找{who.split(' · ')[-1]}。" if ' · ' in who else f'到这里会遇到{who}。')
+        space = ui_of(k)['spaceId']
+        where, how = place(space), f"窃穹卷{tiers[n['tier']]}。" + (f"到这里找{who.split(' · ')[-1]}。" if ' · ' in who else f'到这里会遇到{who}。')
     elif k in HAND:
         pre, where, how = HAND[k]
         if k == 5640100: realms = [3]
@@ -200,8 +216,10 @@ for k in sorted(events):
         if not u: raise SystemExit(f'奇遇 {k} {qname(k)} 没找到地点，要在 HAND 里补')
         f = re.findall(r'"value": (\d+)', json.dumps(u.get('unlockConditionExpr')))
         pre = f'layer:{f[0]}' if f else ''
-        where, how = place(u['spaceId']), '到这里点场景里的奇遇。境界没到时会显示「机缘未至」。'
+        space = u['spaceId']
+        where, how = place(space), '到这里点场景里的奇遇。境界没到时会显示「机缘未至」。'
+    if space: pre = ';'.join([x for x in [pre] if x] + gates(space))
     if k in MONTH: pre = ';'.join(x for x in (pre, 'month:' + MONTH[k]) if x)
-    add(s, '奇遇', grp, '第一件法宝' if k == 5010200 else qname(k), npc, [k], realms, pre, where, how, ids, who)
+    add(s, '奇遇', grp, '第一件法宝' if k == 5010200 else qname(k), npc, [k], realms, pre, where, how, ids, who, space=space)
 rows += steps
 write(f'{OUT}/quest_db.tsv', rows)

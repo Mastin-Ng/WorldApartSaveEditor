@@ -1368,6 +1368,7 @@ namespace WorldApartSaveEditor
         public List<int> Ends = new List<int>();      // 做完任意一个就算完成
         public List<int> Realms = new List<int>();    // 只在这些境界能接（空 = 不限）
         public string Prereq; public string Where; public string How;
+        public int SpaceId;                           // 奇遇所在的场景（0 = 没有固定的点）
         public List<QuestStepInfo> Steps = new List<QuestStepInfo>();
     }
     public static class QuestDatabase
@@ -1384,7 +1385,7 @@ namespace WorldApartSaveEditor
                 var p = line.Split('\t');
                 if (p[0] == "line" && p.Length >= 12)
                 {
-                    var q = new QuestLineInfo { Id = int.Parse(p[1]), Category = p[2], Group = p[3], Title = p[4], Person = p[5], NpcId = int.Parse(p[6]), Ends = Ids(p[7]), Realms = Ids(p[8]), Prereq = p[9], Where = p[10], How = p[11] };
+                    var q = new QuestLineInfo { Id = int.Parse(p[1]), Category = p[2], Group = p[3], Title = p[4], Person = p[5], NpcId = int.Parse(p[6]), Ends = Ids(p[7]), Realms = Ids(p[8]), Prereq = p[9], Where = p[10], How = p[11], SpaceId = p.Length > 12 ? int.Parse(p[12]) : 0 };
                     Lines.Add(q); by[q.Id] = q;
                 }
                 else if (p[0] == "step" && p.Length >= 7)
@@ -5742,14 +5743,34 @@ namespace WorldApartSaveEditor
             if (MessageBox.Show(this, string.Format("确定复活【{0}】吗？\n\n会做这些修改：\n• {1}\n\n说明：生前的剧情不会重新触发；如果境界被清零了，可以在「境界与寿元」里改回来。",
                     name, string.Join("\n• ", plan)), "复活 NPC", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
+            var restored = new List<string>();
+            var skipped = new List<string>();
+            ReviveNpcCore(nid, npc, addLife, restored, skipped);
+
+            if (!WriteCurrentSaveImmediately(false)) return;
+            LoadNpcRealmControls(nid);
+            LoadNpcAliveControls(nid);
+            LoadNpcGrowthControls(nid);
+            RefreshNpcListView();
+            lblStatus.Text = string.Format("✅ 已复活【{0}】{1}{2}，并写入 [{3}]。", name,
+                restored.Count > 0 ? "，恢复关系：" + string.Join("、", restored) : "",
+                skipped.Count > 0 ? "；未恢复：" + string.Join("、", skipped) : "",
+                currentSlot.SlotName);
+            if (skipped.Count > 0) MessageBox.Show(this, "以下关系没有自动恢复：\n• " + string.Join("\n• ", skipped), "提示");
+        }
+
+        // 复活一个 NPC（只改内存，不写盘）：状态、结算进度、生前关系、击杀记录、寿元
+        private void ReviveNpcCore(int nid, MsgPackNode npc, bool addLife, List<string> restored, List<string> skipped)
+        {
+            var types = GetDeceasedRelationTypes(nid);
+            long gUnits, gMonth;
+            bool syncGrowth = TryGetCurrentGrowthPoint(out gUnits, out gMonth) && DescribeNpcGrowthFix(npc, gUnits).Count > 0;
             // 1. 状态改回存活
             var ws = npc.GetMapValue("worldStatus");
             if (ws != null) ws.SetIntValue(NpcWorldStatusAlive); else npc.SetMapValue("worldStatus", MsgPackNode.CreateInt(NpcWorldStatusAlive));
             if (syncGrowth) ApplyNpcGrowthFix(npc, gUnits, gMonth);
 
             // 2. 从已故关系里移出，放回原来的关系名单
-            var restored = new List<string>();
-            var skipped = new List<string>();
             var rel = GetRelationNode();
             if (rel != null && types.Count > 0)
             {
@@ -5795,17 +5816,6 @@ namespace WorldApartSaveEditor
                 long v = (lb != null ? lb.AsInt64(0) : 0) + 100;
                 if (lb != null) lb.SetIntValue(v); else npc.SetMapValue("lifespan_bonus", MsgPackNode.CreateInt(v));
             }
-
-            if (!WriteCurrentSaveImmediately(false)) return;
-            LoadNpcRealmControls(nid);
-            LoadNpcAliveControls(nid);
-            LoadNpcGrowthControls(nid);
-            RefreshNpcListView();
-            lblStatus.Text = string.Format("✅ 已复活【{0}】{1}{2}，并写入 [{3}]。", name,
-                restored.Count > 0 ? "，恢复关系：" + string.Join("、", restored) : "",
-                skipped.Count > 0 ? "；未恢复：" + string.Join("、", skipped) : "",
-                currentSlot.SlotName);
-            if (skipped.Count > 0) MessageBox.Show(this, "以下关系没有自动恢复：\n• " + string.Join("\n• ", skipped), "提示");
         }
 
         // ---------------- NPC 修炼结算卡住 ----------------
@@ -7676,7 +7686,7 @@ namespace WorldApartSaveEditor
         // 8.12 适配的游戏版本
         //   修改器的内置数据和存档格式是按下面这个游戏版本做的；游戏更新后可能需要更新修改器
         // =========================================================================
-        public const string AppVersion = "1.9.2";
+        public const string AppVersion = "1.9.3";
         public const string AuthorName = "Mastin-Ng";
         public const string OfficialUrl = "https://github.com/Mastin-Ng/WorldApartSaveEditor";
         public const string SteamAppId = "4209920";

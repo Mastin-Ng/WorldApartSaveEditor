@@ -159,7 +159,7 @@ namespace WorldApartSaveEditor
             // ---------- 页面 ----------
             mainTabs = new HeadlessTabs();
             var pOver = overviewPage = AddPage("开始", "总览", "这个存档现在的情况，以及有哪些事可以处理");
-            var pQuest = AddPage("开始", "任务进度", "主线、支线、红尘和奇遇做到哪了，没做的去哪里接（只看，不改存档）");
+            var pQuest = AddPage("开始", "任务进度", "主线、支线、红尘和奇遇做到哪了，没做的去哪里接");
             var pHelp = AddPage("开始", "使用教程", "上手、找东西、安全须知和常见问题");
             var pNpc = npcTabPage = AddPage("人物", "NPC 编辑", "天赋、好感、境界、寿元、复活和修炼修复");
             var pComp = AddPage("人物", "同道 · 道侣 · 洞府", "结为同道、结缘、安排住客，批量满好感");
@@ -1004,12 +1004,14 @@ namespace WorldApartSaveEditor
         }
 
         // =========================================================================
-        // 任务进度：主线、支线、红尘、奇遇（只读）
+        // 任务进度：主线、支线、红尘、奇遇。只有「强行去接」会写存档
         // =========================================================================
         private SmartList lvQuests, lvQuestSteps;
         private FilterBar barQuest;
         private WrapLabel lblQuestTitle, lblQuestState, lblQuestNow, lblQuestWhere, lblQuestHow, lblQuestPrereq, lblQuestNpc, lblQuestStepNote;
-        private Card cardQuestNow, cardQuestHow, cardQuestSteps;
+        private Card cardQuestNow, cardQuestHow, cardQuestSteps, cardQuestGo;
+        private FlatBtn btnQuestGo;
+        private WrapLabel lblQuestGo;
         private HRow questLegend;
         private readonly Dictionary<string, Card> questCards = new Dictionary<string, Card>();
         private readonly Dictionary<string, ProgressMap> questMaps = new Dictionary<string, ProgressMap>();
@@ -1062,11 +1064,14 @@ namespace WorldApartSaveEditor
             cardQuestHow = new Card("去哪里接") { Visible = false };
             lblQuestWhere = Ui.Info(); lblQuestWhere.Font = Ui.Bold; lblQuestHow = Ui.Info(); lblQuestNpc = Ui.Note(""); lblQuestPrereq = Ui.Info();
             cardQuestHow.Add(lblQuestWhere, lblQuestHow, lblQuestNpc, new WrapLabel { Text = "前置条件", Font = Ui.Small, ForeColor = Ui.Sub }, lblQuestPrereq);
+            cardQuestGo = new Card("强行去接") { Visible = false };
+            btnQuestGo = Ui.Primary("送我过去", ForceQuestAndWrite); lblQuestGo = Ui.Note("");
+            cardQuestGo.Add(Ui.Line2(btnQuestGo), lblQuestGo);
             lvQuestSteps = new SmartList("步骤:120", "进度:76#", "要做什么:200*") { Height = 330 };
             lblQuestStepNote = Ui.Note("有些步骤是分支，看你怎么选，不一定都会出现。");
             cardQuestSteps = new Card("任务步骤") { Visible = false };
             cardQuestSteps.Add(lvQuestSteps, lblQuestStepNote);
-            pg.Add(lblQuestTitle, lblQuestState, cardQuestNow, cardQuestHow, cardQuestSteps);
+            pg.Add(lblQuestTitle, lblQuestState, cardQuestNow, cardQuestHow, cardQuestGo, cardQuestSteps);
             tab.Controls.Add(new ListDetail(left, pg, 400));
         }
 
@@ -1116,11 +1121,158 @@ namespace WorldApartSaveEditor
                 foreach (var one in all.Split('|')) { string t; if (CheckQuestPrereq(one, out t)) ok = true; texts.Add(t); }
                 list.Add(new KeyValuePair<bool, string>(ok, string.Join("，或者 ", texts)));
             }
+            if (q.Ends.Any(x => QuestState(x) >= 3)) return list;
+            foreach (var id in QuestPeople(q).Where(x => GetNpcWorldStatus(x) == NpcWorldStatusDead))
+                list.Add(new KeyValuePair<bool, string>(false, NpcName(id) + "在世（现在已故）"));
+            if (q.SpaceId > 0 && SpaceClosed(q.SpaceId))
+            {
+                var dead = SpaceResidents(q.SpaceId).Select(NpcName).ToList();
+                list.Add(new KeyValuePair<bool, string>(false, "地点还开着（现在关了" + (dead.Count > 0 ? "：常驻的" + string.Join("、", dead) + "都已故，游戏就把这里关掉" : "") + "）"));
+            }
             return list;
         }
+        // 接这条线要找的人 + 要涨好感的人
+        private List<int> QuestPeople(QuestLineInfo q)
+        {
+            var ids = q.Prereq.Split(';').Where(x => x.StartsWith("favor:")).Select(x => int.Parse(x.Split(':')[1])).ToList();
+            if (q.NpcId > 0) ids.Insert(0, q.NpcId);
+            return ids.Distinct().ToList();
+        }
+        // 支线 / 红尘：只差「人已故」「好感不够」时，可以帮忙备好。返回要复活的人和要写的好感；别的条件没满足返回 null
+        private bool QuestHelpPlan(QuestLineInfo q, List<int> revive, List<KeyValuePair<int, int>> favor)
+        {
+            string t;
+            foreach (var all in q.Prereq.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (all.Split('|').Any(x => CheckQuestPrereq(x, out t))) continue;
+                var p = all.Split(':');
+                if (p[0] != "favor" || !saveNpcMap.ContainsKey(int.Parse(p[1]))) return false;
+                // 「好感达到 N」是涨到 N 的那一刻触发的：留 1 点给玩家在游戏里涨，直接写满反而不触发
+                bool onReach = q.Steps.Count > 0 && q.Steps[0].Trigger.Contains("好感到");
+                int want = int.Parse(p[2]) - (onReach ? 1 : 0);
+                favor.Add(new KeyValuePair<int, int>(int.Parse(p[1]), want));
+            }
+            revive.AddRange(QuestPeople(q).Where(x => GetNpcWorldStatus(x) == NpcWorldStatusDead));
+            favor.RemoveAll(x => { var v = saveNpcMap[x.Key].GetMapValue("intimacy"); return v != null && v.AsInt32(0) == x.Value && !revive.Contains(x.Key); });
+            return revive.Count + favor.Count > 0;
+        }
+        private string QuestHelpNext(QuestLineInfo q)
+        {
+            return q.Steps.Count > 0 && q.Steps[0].Trigger.Contains("好感到") ? "读档后去和对方聊天或送礼，涨 1 点好感就会触发。" : q.Where == "自动" ? "读档后会自动接到。" : "读档后按上面写的地方去接。";
+        }
+        private void HelpQuestAndWrite(QuestLineInfo q)
+        {
+            var revive = new List<int>(); var favor = new List<KeyValuePair<int, int>>();
+            if (!QuestHelpPlan(q, revive, favor)) { MessageBox.Show(this, "现在没有能帮忙备好的条件。", "提示"); ShowQuest(q); return; }
+            var plan = revive.Select(x => "复活【" + NpcName(x) + "】并打开寿元保护").Concat(favor.Select(x => "把【" + NpcName(x.Key) + "】的好感写成 " + x.Value)).ToList();
+            if (MessageBox.Show(this, string.Format("帮你备好「{0}」的条件吗？\n\n会做这些修改：\n• {1}\n\n{2}", q.Title, string.Join("\n• ", plan), QuestHelpNext(q)), "帮我备好条件", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            foreach (var id in revive)
+            {
+                ReviveNpcCore(id, saveNpcMap[id], true, new List<string>(), new List<string>());
+                saveNpcMap[id].SetMapValue("lifespan_protected_override", MsgPackNode.CreateBool(true));
+            }
+            foreach (var x in favor) SetNpcIntimacyNode(saveNpcMap[x.Key], x.Value);
+            if (!WriteCurrentSaveImmediately(false)) return;
+            RefreshNpcListView();
+            RefreshQuests();
+            lblStatus.Text = string.Format("✅ 已备好「{0}」的条件，并写入 [{1}]。{2}", q.Title, currentSlot.SlotName, QuestHelpNext(q));
+        }
+
+        // ---- 地点开没开 ----
+        // 根节点 residentSpaceUuids[场景 id] → spaces[uuid]。worldStatus：0 开放，1 境界没到，2 关闭。
+        // 二级场景的常驻人物（npcSlotEntries）全部已故时，游戏把它关掉；有一个活着，读档时就重新开放。
+        private MsgPackNode FindResidentSpace(int spaceId)
+        {
+            var ids = rootNode != null ? rootNode.GetMapValue("residentSpaceUuids") : null;
+            var spaces = rootNode != null ? rootNode.GetMapValue("spaces") : null;
+            if (ids == null || ids.Kind != MsgPackKind.Map || spaces == null) return null;
+            var u = ids.GetMapValueByInt(spaceId);
+            return u != null && u.Kind == MsgPackKind.String ? spaces.GetMapValue(u.AsString()) : null;
+        }
+        private bool SpaceClosed(int spaceId)
+        {
+            var sp = FindResidentSpace(spaceId); var ws = sp != null ? sp.GetMapValue("worldStatus") : null;
+            return ws != null && ws.AsInt32(0) == 2;
+        }
+        private List<int> SpaceResidents(int spaceId)
+        {
+            var res = new List<int>();
+            var sp = FindResidentSpace(spaceId); var slots = sp != null ? sp.GetMapValue("npcSlotEntries") : null;
+            var npcs = rootNode != null ? rootNode.GetMapValue("npcs") : null;
+            if (slots == null || slots.Kind != MsgPackKind.Map || npcs == null) return res;
+            foreach (var kv in slots.MapEntries)
+            {
+                var n = kv.Value.Kind == MsgPackKind.String ? npcs.GetMapValue(kv.Value.AsString()) : null;
+                var id = n != null ? n.GetMapValue("npcCfgId") : null;
+                if (id != null && saveNpcMap.ContainsKey(id.AsInt32(0))) res.Add(id.AsInt32(0));
+            }
+            return res;
+        }
+
+        // 能不能强行去接：进不去的原因只是地点关了 / 不是本宗弟子时才行；层数、月份、前置任务没满足的，到了那里也接不到
+        private string WhyCannotForce(QuestLineInfo q)
+        {
+            if (q.Prereq.Contains("closed:")) return "这个地方在游戏现在的版本里没有开放，存档里也没有这个场景，送不过去。等游戏更新。";
+            if (FindResidentSpace(q.SpaceId) == null) return "存档里没有这个场景，送不过去。";
+            string t;
+            foreach (var all in q.Prereq.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                if (!all.StartsWith("sect:") && !all.Split('|').Any(x => CheckQuestPrereq(x, out t))) return "上面还有别的条件没满足，送过去也接不到。先把那些条件做到。";
+            var cur = rootNode.GetMapValue("currentSavedSpaceUuid");
+            var at = cur != null && cur.Kind == MsgPackKind.String ? rootNode.GetMapValue("spaces").GetMapValue(cur.AsString()) : null;
+            var kind = at != null ? at.GetMapValue("kind") : null;
+            int k = kind != null ? kind.AsInt32(0) : 0;
+            if (k != 1 && k != 2 && k != 3 && k != 14) return "这个存档存在副本或特殊场景里。先在游戏里回到城镇、宗门或洞府，再存一次档。";
+            return null;
+        }
+
+        // 奇遇是点场景里的按钮触发的，光把任务写成「已接」没有用，地点关着时游戏还会把它判失败。所以是把人送过去，由玩家自己点。
+        private void ForceQuestAndWrite()
+        {
+            if (currentSlot == null || shownQuest == null) return;
+            var q = shownQuest;
+            ReloadIfDiskChanged();
+            if (q.SpaceId == 0) { HelpQuestAndWrite(q); return; }
+            string why = WhyCannotForce(q);
+            if (why != null || QuestLineState(q) == "已完成") { MessageBox.Show(this, why ?? "这件奇遇已经做完了。", "提示"); ShowQuest(q); return; }
+            var plan = new List<string>();
+            int revive = 0;
+            if (SpaceClosed(q.SpaceId))
+            {
+                var dead = SpaceResidents(q.SpaceId).Where(x => GetNpcWorldStatus(x) == NpcWorldStatusDead).ToList();
+                if (dead.Count == 0) { MessageBox.Show(this, "这个地点关了，但查不到是因为谁，没法重新打开。", "提示"); return; }
+                revive = dead.OrderBy(x => GetDeceasedRelationTypes(x).Count).First();
+                plan.Add("复活【" + NpcName(revive) + "】并打开寿元保护（常驻的人都没了，这里才关的；有一个人在就会重新开放）");
+            }
+            plan.Add("把读档位置改到【" + q.Where + "】");
+            if (MessageBox.Show(this, string.Format("确定送你去接「{0}」吗？\n\n会做这些修改：\n• {1}\n\n写完后在游戏里读取 [{2}] 这个存档（不要点「继续游戏」），人就在那里，点场景里的奇遇就行。",
+                    q.Title, string.Join("\n• ", plan), currentSlot.SlotName), "强行去接", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            var sp = FindResidentSpace(q.SpaceId);
+            if (revive > 0)
+            {
+                var npc = saveNpcMap[revive];
+                ReviveNpcCore(revive, npc, true, new List<string>(), new List<string>());
+                npc.SetMapValue("lifespan_protected_override", MsgPackNode.CreateBool(true));
+                sp.GetMapValue("worldStatus").SetIntValue(0);
+            }
+            rootNode.SetMapValue("currentSavedSpaceUuid", MsgPackNode.CreateString(rootNode.GetMapValue("residentSpaceUuids").GetMapValueByInt(q.SpaceId).AsString()));
+            if (!WriteCurrentSaveImmediately(false)) return;
+            if (revive > 0) RefreshNpcListView();
+            RefreshQuests();
+            lblStatus.Text = string.Format("✅ 已把读档位置改到【{0}】{1}，并写入 [{2}]。在游戏里读取这个存档就能接「{3}」。", q.Where, revive > 0 ? "，复活了【" + NpcName(revive) + "】" : "", currentSlot.SlotName, q.Title);
+        }
+
         private bool CheckQuestPrereq(string one, out string text)
         {
             var p = one.Split(':');
+            if (p[0] == "closed") { text = p[1]; return false; }
+            if (p[0] == "sect")
+            {
+                var pm = GetPlayerModelNode(); var v = pm != null ? pm.GetMapValue("current_sect_id") : null;
+                bool ok = v != null && v.AsInt32(0) == int.Parse(p[1]);
+                text = "是" + p[2] + "弟子，才进得去" + (ok ? "（是）" : "（现在不是）");
+                return ok;
+            }
             if (p[0] == "quest")
             {
                 int st = QuestState(int.Parse(p[1]));
@@ -1243,6 +1395,25 @@ namespace WorldApartSaveEditor
             }
             lblQuestPrereq.Text = pre.Count == 0 ? "没有前置条件" : done ? string.Join("\r\n", pre.Select(x => "· " + System.Text.RegularExpressions.Regex.Replace(x.Value, "（[^（）]*）", ""))) : string.Join("\r\n", pre.Select(x => (x.Key ? "✔ " : "✘ ") + x.Value));
             lblQuestPrereq.ForeColor = done || !open ? Ui.InfoInk : pre.All(x => x.Key) ? Ui.Green : state == "已错过" ? Ui.Danger : Ui.Warn;
+
+            // 强行去接（奇遇有固定的点）/ 帮我备好条件（其他任务只差人已故、好感不够时）
+            var hr = new List<int>(); var hf = new List<KeyValuePair<int, int>>();
+            bool help = open && state != "已错过" && q.SpaceId == 0 && QuestHelpPlan(q, hr, hf);
+            bool go = open && state != "已错过" && q.SpaceId > 0;
+            cardQuestGo.Visible = go || help;
+            cardQuestGo.Title = go ? "强行去接" : "帮我备好条件";
+            btnQuestGo.Text = go ? "送我过去" : "备好条件";
+            if (help)
+            {
+                btnQuestGo.Enabled = true;
+                lblQuestGo.Text = string.Join("，", hr.Select(x => "复活" + NpcName(x)).Concat(hf.Select(x => NpcName(x.Key) + "好感写成 " + x.Value))) + "。" + QuestHelpNext(q);
+            }
+            if (go)
+            {
+                string why = WhyCannotForce(q);
+                btnQuestGo.Enabled = why == null;
+                lblQuestGo.Text = why ?? "把读档位置改到这个地方" + (SpaceClosed(q.SpaceId) ? "，并复活一名常驻的人让它重新开放" : "") + "。读档后点场景里的奇遇来接" + (q.Prereq.Contains("sect:") ? "，不是本宗弟子也能进去。" : "。");
+            }
 
             // 步骤
             cardQuestSteps.Visible = q.Steps.Count > 1;
@@ -1790,7 +1961,7 @@ namespace WorldApartSaveEditor
                 "只写一个存档", "只会写入右上角选中的那一个，不会动其他存档。",
                 "游戏开着时", "左下角会显示「游戏正在运行」，写入会先提醒；写完要马上在游戏里读取这个存档。" });
             sec("各页说明", new[] {
-                "任务进度", "主线、支线、红尘、奇遇做到哪了。蓝色的现在就能接，点一下看去哪里、找谁、选哪个选项；灰色的看右边还差什么条件；红色的是过了境界或当时选了别的分支，这个存档接不到了。这一页不改存档。",
+                "任务进度", "主线、支线、红尘、奇遇做到哪了。蓝色的现在就能接，点一下看去哪里、找谁、选哪个选项；灰色的看右边还差什么条件；红色的是过了境界或当时选了别的分支，这个存档接不到了。奇遇的地点关了或只准本宗弟子进时，用「强行去接」把人送过去。",
                 "NPC 编辑", "天赋槽、好感（满好感 500）、境界和寿元。已故的标红，可以复活并恢复生前关系。某人吃不了丹药、开悟助道 / 传功点不了时，用「复活与修复」里的修炼结算修复。标「固定天赋」的槽位是游戏设定，不能更换。",
                 "同道 · 道侣 · 洞府", "同道有人数上限（炼气 3 / 筑基 5 / 结丹 10 / 元婴 15 / 化神 20），天赋要结为同道才生效；道侣是结缘关系。选【有专属结缘动画的女角色】能看进度和现在在哪；想看动画就只把好感写到 500，进游戏再结缘。",
                 "果实 · 副产物 · 属性丹", "属性果实：哪种果实由哪条任务给、前置条件你满足没有、做到了哪一步。奇遇副产物和属性丹：吃了几颗、上限多少，可以补到背包、直接吃满，或当作没吃过重新吃。",
